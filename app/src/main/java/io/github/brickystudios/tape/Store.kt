@@ -104,9 +104,9 @@ class Store(ctx: Context) {
     /** US stocks' last pre-market or after-hours trade, replaced with every 5-minute check. */
     var ext: Map<String, Ext>
         get() = runCatching { JSONObject(p.getString("ext", "{}")!!) }.getOrDefault(JSONObject()).let { o ->
-            o.keys().asSequence().associateWith { k -> o.getJSONObject(k).let { Ext(it.getDouble("p"), it.getDouble("b"), it.getLong("t"), it.getBoolean("pre")) } }
+            o.keys().asSequence().associateWith { k -> o.getJSONObject(k).let { Ext(it.getDouble("p"), it.getDouble("b"), it.getLong("t"), it.getBoolean("pre"), it.optJSONArray("l")?.let { a -> List(a.length(), a::getDouble) } ?: emptyList()) } }
         }
-        set(v) = p.edit().putString("ext", JSONObject(v.mapValues { (_, e) -> JSONObject().put("p", e.price).put("b", e.base).put("t", e.time).put("pre", e.pre) }).toString()).apply()
+        set(v) = p.edit().putString("ext", JSONObject(v.mapValues { (_, e) -> JSONObject().put("p", e.price).put("b", e.base).put("t", e.time).put("pre", e.pre).put("l", JSONArray(e.line)) }).toString()).apply()
 
     /** When each stock event ("e:NVDA|EARNINGS") and alert word ("w:cpi") last rang, see [Alerts.pause]. */
     var rang: Map<String, Long>

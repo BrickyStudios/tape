@@ -69,8 +69,8 @@ val MARKET_NAMES = mapOf(
     VIX to (R.string.m_vix to R.string.m_vix_sub),
 )
 
-/** A US stock's last trade outside the regular session, against the regular close before it. */
-data class Ext(val price: Double, val base: Double, val time: Long, val pre: Boolean) {
+/** A US stock's last trade outside the regular session, against the regular close before it; [line]: the pre-market's 5-minute closes so far. */
+data class Ext(val price: Double, val base: Double, val time: Long, val pre: Boolean, val line: List<Double> = emptyList()) {
     val change: Double get() = (price - base) / base * 100
 }
 
@@ -139,7 +139,9 @@ object Market {
     fun parseExt(json: String): Map<String, Ext> = days(json).mapNotNull { (s, d) ->
         val reg = d.regular ?: return@mapNotNull null
         val t = d.times.lastOrNull() ?: return@mapNotNull null
-        if (t in reg || !(d.close > 0)) null else s to Ext(d.closes.last(), d.close, t, pre = t < reg.first)
+        val pre = t < reg.first
+        if (t in reg || !(d.close > 0)) null
+        else s to Ext(d.closes.last(), d.close, t, pre, if (pre) d.closes.filterIndexed { k, _ -> d.times[k] < reg.first } else emptyList())
     }.toMap()
 
     private fun weekday(d: LocalDate) = d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY

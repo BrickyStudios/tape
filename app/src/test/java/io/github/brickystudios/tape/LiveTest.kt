@@ -30,10 +30,25 @@ class LiveTest {
         assertNull(l.ext)
         assertEquals(twin, l.twin)
         assertEquals(close, l.close)
-        // Frankfurt's line, drawn against its own close: scaled, the close sits where Frankfurt's sat
+        // Frankfurt's line in dollars against the US close: it ends at the row's price, so it is coloured like the change tag
         val line = l.line!!
         assertEquals(3, line.size)
-        assertEquals((133.78 - 132.18) / 132.18, (line.last() - l.quote.previousClose) / l.quote.previousClose, 1e-12)
+        assertEquals(l.quote.price, line.last(), 1e-9)
+        assertEquals(132.5 * eurusd, line.first(), 1e-9)
+    }
+
+    @Test fun `the line goes the way the change tag goes, even when the euro moved over the weekend`() {
+        // Frankfurt closed Friday at 135 €, so in euros it is down this morning; in dollars, after EURUSD rose, it is up
+        val twin = Quote("NVD.F", 133.78, 135.0, at("2026-12-21T08:12:00Z"), "Europe/Berlin", "EUR")
+        val l = Live.of(close, closeLine, fridayAfter, twin, listOf(134.9, 134.2, 133.78), eurusd, at("2026-12-21T08:27:00Z"))!!
+        assertTrue(l.quote.change > 0)
+        assertTrue(l.line!!.last() > l.quote.previousClose) // drawn green, like ▲ +1,4 %, not red
+    }
+
+    @Test fun `when the pre-market is newest, its own line is the row's line`() {
+        val pre = Ext(143.50, 141.22, at("2026-12-21T12:55:00Z"), pre = true, line = listOf(142.0, 142.8, 143.50))
+        val l = Live.of(close, closeLine, pre, frankfurt(134.44, "2026-12-21T12:40:00Z"), twinLine, eurusd, at("2026-12-21T12:56:00Z"))!!
+        assertEquals(listOf(142.0, 142.8, 143.50), l.line) // in dollars, ends at the row's price
     }
 
     @Test fun `the depot's value and today's gain move with the German price`() {
@@ -50,7 +65,7 @@ class LiveTest {
         assertEquals(143.50, l.quote.price, 0.0)
         assertEquals(pre, l.ext)
         assertEquals(twin, l.twin) // Germany traded today, so its line is still the row's line
-        assertEquals((133.78 - 132.18) / 132.18, (l.line!!.last() - 141.22) / 141.22, 1e-12)
+        assertEquals(133.78 * eurusd, l.line!!.last(), 1e-9)
 
         val later = frankfurt(134.60, "2026-12-21T12:56:00Z")
         val l2 = Live.of(close, closeLine, pre, later, twinLine, eurusd, at("2026-12-21T13:11:00Z"))!!

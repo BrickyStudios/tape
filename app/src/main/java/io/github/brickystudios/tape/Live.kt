@@ -10,7 +10,8 @@ import kotlin.math.abs
  * [quote]: that price in dollars against the last close, for every place that shows "the current price" (rows, depot, the stock's page);
  * [close]: the official quote, which the alerts keep. The newest trade is the pre-market [ext] when set, else the German [twin] (euros).
  * [twin] is also set when the pre-market wins but Germany traded the same day, because its 5-minute line is today's.
- * [line]: the row's day line, scaled so the last close is its dashed base (the drawing stays the same, only the units change).
+ * [line]: the row's day line in dollars against the last close as its dashed base, so its colour says what the change tag says:
+ * today's pre-market when that is the newest price, else Germany's line × EURUSD (Friday's line drew AMZN red next to ▲ +1,6 %).
  */
 data class Live(val quote: Quote, val close: Quote, val ext: Ext?, val twin: Quote?, val line: List<Double>?) {
     companion object {
@@ -40,7 +41,8 @@ data class Live(val quote: Quote, val close: Quote, val ext: Ext?, val twin: Quo
             val fromExt = pre != null && pre.time == time
             val price = if (fromExt) pre!!.price else german!!.price * eurusd!!
             val today = german?.takeIf { nyDay(it.time) == nyDay(time) }
-            val line = if (today != null && twinLine != null) scale(twinLine, today.previousClose, close.price)
+            val line = if (fromExt && pre!!.line.size >= 2) pre.line
+            else if (today != null && twinLine != null) twinLine.map { it * eurusd!! }
             else closeLine?.let { scale(it, close.previousClose, close.price) } // yesterday's line against its own base, as before
             return Live(close.copy(price = price, previousClose = close.price, time = time), close, pre?.takeIf { fromExt }, today, line)
         }

@@ -73,7 +73,7 @@ class MarketTest {
         val after = e.getValue("AAPL")
         assertEquals(Ext(103.0, 102.0, 2_100_000L, pre = false), after)
         assertEquals(0.98, after.change, 0.01)
-        assertEquals(Ext(51.0, 49.0, 600_000L, pre = true), e.getValue("PRE"))
+        assertEquals(Ext(51.0, 49.0, 600_000L, pre = true, line = listOf(50.0, 51.0)), e.getValue("PRE")) // the pre-market so far, for the row's line
     }
 
     @Test fun `morning overview once a weekday, when the DAX has prices from after the open`() {

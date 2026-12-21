@@ -134,6 +134,66 @@ class NewsTest {
         assertEquals(300_000L, News.pause("Wed, 21 Oct 2026 07:28:00 GMT")) // date form: default
     }
 
+    private fun story(title: String, source: String, iso: String, wire: Boolean = false) = Item("$source:$iso", title, "https://e.com", source, at(iso), wire = wire)
+
+    @Test fun `three outlets on the same earnings beat show once, newest first, with 2 more sources`() {
+        val reuters = story("Nvidia beats estimates as data center revenue soars", "Reuters", "2026-11-19T21:12:00Z")
+        val cnbc = story("Nvidia earnings beat estimates, data center revenue jumps 94%", "CNBC", "2026-11-19T21:08:00Z")
+        // shares only 4 of 10 words with Reuters, but 5 of 10 with CNBC: one headline of the story is enough
+        val bloomberg = story("Nvidia tops earnings estimates on data center demand", "Bloomberg", "2026-11-19T21:05:00Z")
+        assertEquals(listOf(reuters to 2), News.cluster(listOf(bloomberg, reuters, cnbc)))
+    }
+
+    @Test fun `two stories about the same company stay apart`() {
+        val recall = story("Tesla recalls 120,000 Model S and X cars over seat belt fault", "Reuters", "2026-11-19T15:00:00Z")
+        val deliveries = story("Tesla deliveries beat estimates as Model Y demand rebounds", "CNBC", "2026-11-19T14:00:00Z")
+        assertEquals(listOf(recall to 0, deliveries to 0), News.cluster(listOf(recall, deliveries)))
+        // "stock" says nothing about the story
+        val apple = story("Apple stock rises", "Reuters", "2026-11-19T15:00:00Z")
+        val amazon = story("Amazon stock rises", "CNBC", "2026-11-19T14:00:00Z")
+        assertEquals(2, News.cluster(listOf(apple, amazon)).size)
+        // one template, two stocks: half the words match, the tags tell them apart
+        val aapl = story("What's Going On With Apple Stock Friday?", "Benzinga", "2026-12-18T16:00:00Z").copy(tickers = listOf("AAPL"))
+        val nvda = story("What Is Going On With Nvidia Stock On Friday?", "TradingView", "2026-12-18T15:00:00Z").copy(tickers = listOf("NVDA"))
+        assertEquals(2, News.cluster(listOf(aapl, nvda)).size)
+        assertEquals(1, News.cluster(listOf(aapl, nvda.copy(tickers = emptyList()))).size)
+    }
+
+    @Test fun `German headlines cluster among themselves, a German and an English one stay apart`() {
+        val onvista = story("Rheinmetall erhöht Umsatzprognose nach Großauftrag der Bundeswehr", "onvista", "2026-11-19T09:10:00Z")
+        val hb = story("Großauftrag der Bundeswehr: Rheinmetall erhöht Umsatzprognose", "Handelsblatt", "2026-11-19T09:05:00Z")
+        assertEquals(listOf(onvista to 1), News.cluster(listOf(onvista, hb)))
+        val de = story("SAP hebt Jahresprognose nach starkem Cloud-Geschäft an", "Handelsblatt", "2026-11-19T08:00:00Z")
+        val en = story("SAP raises full-year outlook on strong cloud business", "Reuters", "2026-11-19T07:55:00Z")
+        assertEquals(2, News.cluster(listOf(de, en)).size)
+    }
+
+    @Test fun `one source's follow-ups stay apart, the same story 13 hours later starts again`() {
+        val yoy = story("US CPI YoY Actual 2.9% (Forecast 3.0%, Previous 3.1%)", "FinancialJuice", "2026-11-13T13:30:00Z", wire = true)
+        val mom = story("US CPI MoM Actual 0.3% (Forecast 0.3%, Previous 0.2%)", "FinancialJuice", "2026-11-13T13:30:01Z", wire = true)
+        assertEquals(2, News.cluster(listOf(yoy, mom)).size)
+        val evening = story("Fed holds rates steady, signals two cuts next year", "Reuters", "2026-12-16T20:00:00Z")
+        val morning = story("Fed holds rates steady, signals two cuts next year", "Bloomberg", "2026-12-16T07:00:00Z")
+        assertEquals(2, News.cluster(listOf(evening, morning)).size)
+        assertEquals(1, News.cluster(listOf(evening, morning.copy(time = evening.time - 12 * HOUR))).size)
+        assertEquals(emptyList<Pair<Item, Int>>(), News.cluster(emptyList()))
+    }
+
+    @Test fun `important is stock events and alert words from the last 48 hours, each once, newest first`() {
+        val now = at("2026-11-20T12:00:00Z")
+        val beat = story("Apple beats estimates as iPhone sales jump", "Reuters", "2026-11-20T11:00:00Z").copy(tickers = listOf("AAPL"))
+        val listicle = story("3 Growth Stocks To Watch: Apple, Microsoft and Nvidia", "Motley Fool", "2026-11-20T10:00:00Z").copy(tickers = listOf("AAPL"))
+        val old = story("Microsoft upgraded to Buy at a broker", "Seeking Alpha", "2026-11-18T09:00:00Z").copy(tickers = listOf("MSFT"))
+        val cpi = story("US CPI YoY Actual 2.9% (Forecast 3.0%, Previous 3.1%)", "FinancialJuice", "2026-11-20T09:30:00Z", wire = true)
+        val oil = story("Oil rises on supply worries", "FinancialJuice", "2026-11-20T09:00:00Z", wire = true)
+        // a wire headline naming a stock is in both lists
+        val both = story("Amazon to acquire a robotics maker in CPI week", "Bloomberg", "2026-11-20T08:00:00Z", wire = true).copy(tickers = listOf("AMZN"))
+        assertEquals(
+            listOf(beat, cpi, both),
+            importantNews(listOf(beat, listicle, old, both), listOf(cpi, oil, both), listOf("CPI", "FOMC"), now),
+        )
+    }
+
     @Test fun `release versions compare by number`() {
         assertTrue(Releases.isNewer("v0.10.0", "0.9.2"))
         assertFalse(Releases.isNewer("v0.1.0", "0.1.0"))

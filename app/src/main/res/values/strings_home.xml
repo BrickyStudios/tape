@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Customize home -->
+    <string name="customize_home">Customize home</string>
+    <string name="customize_home_note">Switch blocks on or off and move them into your order. Every change is saved at once.</string>
+    <string name="block_portfolio">Portfolio</string>
+    <string name="block_portfolio_note">Value, gain today and in total</string>
+    <string name="block_stocks">My stocks</string>
+    <string name="block_stocks_note">Prices of your stocks</string>
+    <string name="block_markets">Markets</string>
+    <string name="block_markets_note">The exchanges trading right now</string>
+    <string name="block_important">Important today</string>
+    <string name="block_important_note">Up to 5 headlines that matter</string>
+    <string name="block_hot">Hot</string>
+    <string name="block_hot_note">The 3 bets talked about most</string>
+    <string name="block_dates">Dates</string>
+    <string name="block_dates_note">Today and the next 3 dates</string>
+    <string name="block_mood">Mood</string>
+    <string name="block_mood_note">Fear gauge and how the pros bet</string>
+    <string name="block_voices">Voices</string>
+    <string name="block_voices_note">Investors on YouTube and X</string>
+    <string name="block_up">Move %1$s up</string>
+    <string name="block_down">Move %1$s down</string>
+    <string name="home_reset">Reset</string>
+    <string name="home_reset_note">All blocks back to how they started</string>
+
+    <!-- News -->
+    <string name="news_important">Important</string>
+    <string name="news_mine">My stocks</string>
+    <string name="news_market">Market</string>
+    <string name="news_voices">Voices</string>
+    <string name="news_more">Show more</string>
+    <string name="news_empty_important">Nothing important since yesterday.</string>
+    <string name="news_empty_mine">No headlines about your stocks yet</string>
+    <string name="news_empty_voices">No videos or posts yet</string>
+</resources>

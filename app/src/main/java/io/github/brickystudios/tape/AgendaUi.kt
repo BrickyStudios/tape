@@ -109,8 +109,9 @@ fun LazyListScope.agendaItems(releases: List<Indicator>, earnings: List<Earning>
     item { Text(stringResource(R.string.agenda_note), style = MetaStyle.copy(color = Text3), modifier = Modifier.padding(top = 24.dp)) }
 }
 
+/** "Today  ·  Mon 21.12.", "Yesterday  ·  …" or the date alone, over one day's rows of the dates or the news. */
 @Composable
-private fun DayHeader(day: Long, offset: Long, first: Boolean) {
+fun DayHeader(day: Long, offset: Long, first: Boolean) {
     val date = SimpleDateFormat("EEE d.M.", Locale.getDefault()).format(Date(day))
     val label = when (offset) {
         -1L -> stringResource(R.string.yesterday) + "  ·  " + date

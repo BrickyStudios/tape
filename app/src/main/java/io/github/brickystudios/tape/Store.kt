@@ -126,6 +126,16 @@ class Store(ctx: Context) {
         get() = p.getBoolean("squawk", false)
         set(v) = p.edit().putBoolean("squawk", v).apply()
 
+    /** Home's blocks in their order, each on or off: "PORTFOLIO,STOCKS,-MOOD" ("-" is off), read by [Block.read]. */
+    var blocks: List<Pair<Block, Boolean>>
+        get() = Block.read(p.getString("blocks", null))
+        set(v) = p.edit().putString("blocks", v.joinToString(",") { (b, on) -> if (on) b.name else "-" + b.name }).apply()
+
+    /** The chosen chip over the news, Important until changed. */
+    var newsFilter: NewsFilter
+        get() = NewsFilter.entries.firstOrNull { it.name == p.getString("newsFilter", null) } ?: NewsFilter.IMPORTANT
+        set(v) = p.edit().putString("newsFilter", v.name).apply()
+
     /** When a tab was last open, for its "new" count. */
     fun seen(tab: Int) = p.getLong("seen$tab", 0)
     fun seen(tab: Int, time: Long) = p.edit().putLong("seen$tab", time).apply()

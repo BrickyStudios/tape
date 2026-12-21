@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Startseite anpassen -->
+    <string name="customize_home">Startseite anpassen</string>
+    <string name="customize_home_note">Blöcke ein- oder ausschalten und in deine Reihenfolge bringen. Jede Änderung gilt sofort.</string>
+    <string name="block_portfolio">Depot</string>
+    <string name="block_portfolio_note">Wert, Gewinn heute und insgesamt</string>
+    <string name="block_stocks">Meine Aktien</string>
+    <string name="block_stocks_note">Kurse deiner Aktien</string>
+    <string name="block_markets">Märkte</string>
+    <string name="block_markets_note">Die Börsen, die gerade handeln</string>
+    <string name="block_important">Wichtig heute</string>
+    <string name="block_important_note">Bis zu 5 Meldungen, die zählen</string>
+    <string name="block_hot">Zocken</string>
+    <string name="block_hot_note">Die 3 meistbesprochenen Wetten</string>
+    <string name="block_dates">Termine</string>
+    <string name="block_dates_note">Heute und die nächsten 3 Termine</string>
+    <string name="block_mood">Stimmung</string>
+    <string name="block_mood_note">Angstbarometer und wie die Profis wetten</string>
+    <string name="block_voices">Stimmen</string>
+    <string name="block_voices_note">Anleger auf YouTube und X</string>
+    <string name="block_up">%1$s nach oben</string>
+    <string name="block_down">%1$s nach unten</string>
+    <string name="home_reset">Zurücksetzen</string>
+    <string name="home_reset_note">Alle Blöcke wieder wie am Anfang</string>
+
+    <!-- Nachrichten -->
+    <string name="news_important">Wichtig</string>
+    <string name="news_mine">Meine Aktien</string>
+    <string name="news_market">Markt</string>
+    <string name="news_voices">Stimmen</string>
+    <string name="news_more">Mehr zeigen</string>
+    <string name="news_empty_important">Seit gestern nichts Wichtiges.</string>
+    <string name="news_empty_mine">Noch keine Meldungen zu deinen Aktien</string>
+    <string name="news_empty_voices">Noch keine Videos oder Beiträge</string>
+</resources>

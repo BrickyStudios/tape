@@ -122,9 +122,9 @@ fun Title(text: String, sub: String, clock: Boolean = true) {
     }
 }
 
-/** Clock in its own column, headline, then the stocks it is about and where it comes from. */
+/** Clock in its own column, headline, then the stocks it is about and where it comes from; [others]: more sources of the same story ([News.cluster]), "+2" after the source. */
 @Composable
-fun HeadlineRow(item: Item, now: Long, tag: String? = null) {
+fun HeadlineRow(item: Item, now: Long, tag: String? = null, others: Int = 0) {
     val ctx = LocalContext.current
     Row(
         Modifier.fillMaxWidth().clickable { open(ctx, item.link) }.padding(vertical = 12.dp),
@@ -166,6 +166,7 @@ fun HeadlineRow(item: Item, now: Long, tag: String? = null) {
                         append("  ·  ")
                     }
                     append(item.source)
+                    if (others > 0) append(" +$others")
                     // videos and posts say where they come from
                     if (item.id.startsWith("yt:")) append("  ·  YouTube") else if (item.id.startsWith("x:")) append("  ·  X")
                 },

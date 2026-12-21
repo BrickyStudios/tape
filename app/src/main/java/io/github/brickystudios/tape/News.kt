@@ -10,6 +10,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
 const val MINUTE = 60_000L
@@ -164,6 +165,47 @@ object News {
     /** Newest first, one entry per id (the newest copy), at most [cap]. */
     fun merge(old: List<Item>, new: List<Item>, cap: Int = 600): List<Item> =
         (new + old).distinctBy { it.id }.sortedByDescending { it.time }.take(cap)
+
+    // shortcut: words must match as written ("beat" is not "beats", German not English); upgrade to stems if stories still show twice
+    /**
+     * The same story from several sources, shown once: the newest headline of each story and how many other sources ran it ("+2").
+     * Same story: within 12 hours of its newest headline, half the words or more shared with one of its headlines (Jaccard ≥ 0.5,
+     * see [words]), about the same stock when both are tagged ("What's going on with Apple stock Friday?" is not the Nvidia one),
+     * and from a source it does not have yet: one source's follow-ups ("CPI YoY", then "CPI MoM") are news of their own.
+     */
+    fun cluster(items: List<Item>): List<Pair<Item, Int>> {
+        val stories = ArrayList<MutableList<Pair<Item, Set<String>>>>()
+        for (item in items.sortedByDescending { it.time }) {
+            val w = words(item.title)
+            // stories start newest first, so only the last few can still be within 12 hours
+            val story = stories.asReversed().asSequence().takeWhile { it[0].first.time - item.time <= 12 * HOUR }
+                .firstOrNull { s ->
+                    s.none { it.first.source == item.source } &&
+                        s.any { (o, ow) -> (o.tickers.isEmpty() || item.tickers.isEmpty() || o.tickers.any { it in item.tickers }) && similar(ow, w) }
+                }
+            if (story != null) story += item to w else stories += mutableListOf(item to w)
+        }
+        return stories.map { it[0].first to it.size - 1 }
+    }
+
+    /** Jaccard ≥ 0.5: shared ≥ half of all words. Two empty sets are not the same story. */
+    private fun similar(a: Set<String>, b: Set<String>): Boolean {
+        val shared = a.count { it in b }
+        return shared > 0 && 2 * shared >= a.size + b.size - shared
+    }
+
+    /** "stock", "Aktie" and the like say nothing about which story it is: "Apple stock rises" and "Tesla stock rises" are two. */
+    private val STOP = setOf(
+        "the", "and", "for", "with", "from", "that", "this", "its", "are", "was", "were", "has", "have", "had", "will", "after", "over", "into",
+        "amid", "says", "said", "than", "not", "but", "new", "now", "how", "what", "why", "who", "you", "your", "stock", "stocks", "shares",
+        "der", "die", "das", "und", "mit", "für", "von", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "auf", "nach", "bei",
+        "aus", "ist", "sich", "zum", "zur", "über", "wie", "als", "auch", "noch", "nicht", "hat", "wird", "aktie", "aktien",
+    )
+
+    /** A headline's words for [cluster]: lowercase letters and digits, 3 characters or more, without [STOP] words. */
+    private fun words(title: String): Set<String> =
+        title.lowercase(Locale.ROOT).split(NON_WORD).filterTo(HashSet()) { it.length >= 3 && it !in STOP }
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
 
     /** Worth a notification: not on screen yet and at most [maxAge] old (feeds resend old items after a hiccup). */
     fun fresh(fetched: List<Item>, known: Set<String>, now: Long, maxAge: Long = 2 * HOUR): List<Item> =

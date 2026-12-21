@@ -88,14 +88,14 @@ class HotTest {
         val episodes = Hot.parseEpisodes(res("aaa.json"), cache) + Hot.parseEpisodes(res("hotbets.json"), cache)
         val b = Hot.rank(emptyList(), Hot.parseMovers(res("movers.json")), episodes, emptyList(), emptyList(), emptyList(), emptyMap(), now, zone, names = mapOf("DAL" to "Delta Air Lines"))
         // NVDA only from today's Alles auf Aktien: the Hot Bets episode naming it is 68 hours old
-        assertEquals(listOf("ANT", "GOOGL", "LBTYB", "QBTS", "RGTI", "AAPL", "AMZN", "ASML", "BRK-B", "CRWD", "DAL", "INTC", "MSFT", "MU", "NVDA"), b.map { it.symbol })
-        assertEquals(6.0, b[0].score, 1e-9)
+        // a name only in Alles auf Aktien's closing list is 1 point: alone it stays off the list, with a move it adds up
+        assertEquals(listOf("ANT", "GOOGL", "LBTYB", "QBTS", "RGTI"), b.map { it.symbol })
+        assertEquals(5.0, b[0].score, 1e-9)
         assertTrue(b[0].reasons[0] is Reason.Move)
-        assertEquals(listOf(Reason.Podcast("Alles auf Aktien", false), Reason.Volume(565757769.0 / 238013176)), b[0].reasons.drop(1))
+        assertEquals(listOf(Reason.Volume(565757769.0 / 238013176), Reason.Podcast("Alles auf Aktien", false, listed = true)), b[0].reasons.drop(1))
         assertEquals("Anthropic, PBC", b[0].name)
-        assertEquals(listOf(Reason.Podcast("Hot Bets", true), Reason.Podcast("Alles auf Aktien", false)), b[1].reasons)
+        assertEquals(listOf(Reason.Podcast("Hot Bets", true), Reason.Podcast("Alles auf Aktien", false, listed = true)), b[1].reasons)
         assertEquals("Alphabet", b[1].name)
-        assertEquals("Delta Air Lines", b.first { it.symbol == "DAL" }.name)
     }
 
     @Test fun `a stock only Reddit talks about`() {
@@ -118,9 +118,10 @@ class HotTest {
     }
 
     @Test fun `a podcast mention, more in the title, old episodes do not count`() {
-        val today = Episode("Alles auf Aktien", "SAP bricht ein", "", now - 10 * HOUR, "https://a", listOf("SAP.DE", "RHM.DE"))
+        val today = Episode("Alles auf Aktien", "SAP bricht ein", "Dazu neue Aufträge für Rheinmetall.", now - 10 * HOUR, "https://a", listOf("SAP.DE", "RHM.DE", "BMW.DE"))
         val old = Episode("Hot Bets", "Rheinmetall vor dem Ausbruch", "", now - 60 * HOUR, "https://b", listOf("RHM.DE"))
         val b = rank(episodes = listOf(today, old))
+        // BMW.DE stands only in the closing list: 1 point, not enough on its own
         assertEquals(listOf("SAP.DE", "RHM.DE"), b.map { it.symbol })
         assertEquals(listOf(Reason.Podcast("Alles auf Aktien", true)), b[0].reasons)
         assertEquals(listOf(Reason.Podcast("Alles auf Aktien", false)), b[1].reasons)
@@ -154,7 +155,7 @@ class HotTest {
         assertEquals(listOf("AAPL", "AMZN", "TSLA"), rank(movers = listOf(mover("TSLA", -6.0), mover("AAPL", 6.0), mover("AMZN", 7.0))).map { it.symbol })
         val mentions = listOf(Mention("TSLA", "Tesla", 1240, 300, 1))
         val movers = listOf(mover("NVDA", 12.0))
-        val episodes = listOf(Episode("Alles auf Aktien", "Ein Tag", "", now - HOUR, "https://a", listOf("SAP.DE")))
+        val episodes = listOf(Episode("Alles auf Aktien", "Ein Tag", "Heute geht es um SAP.", now - HOUR, "https://a", listOf("SAP.DE")))
         assertEquals(listOf("TSLA", "NVDA", "SAP.DE"), rank(mentions, movers, episodes).map { it.symbol })
         assertEquals(listOf("TSLA"), rank(mentions, movers, episodes, filter = HotFilter.REDDIT).map { it.symbol })
         assertEquals(listOf("SAP.DE"), rank(mentions, movers, episodes, filter = HotFilter.PODCASTS).map { it.symbol })

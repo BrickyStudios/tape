@@ -38,8 +38,13 @@ sealed interface Reason {
     /** Today's volume as a multiple of the usual day's. */
     data class Volume(val ratio: Double) : Reason { override val points get() = if (ratio >= 4) 2.0 else 1.0 }
 
-    /** Named in an episode of [show] in the last 48 hours, [inTitle] when the episode's title names it. */
-    data class Podcast(val show: String, val inTitle: Boolean) : Reason { override val points get() = if (inTitle) 3.0 else 2.0 }
+    /**
+     * Named in an episode of [show] in the last 48 hours: [inTitle] when the title names it, [listed] when only the closing list does
+     * ("Außerdem geht es um …" names 15 companies a day, so a name there alone is no reason to bet).
+     */
+    data class Podcast(val show: String, val inTitle: Boolean, val listed: Boolean = false) : Reason {
+        override val points get() = if (inTitle) 3.0 else if (listed) 1.0 else 2.0
+    }
 
     /** Named in [count] videos and posts of the investors on YouTube and X in 24 hours. */
     data class Investors(val count: Int) : Reason { override val points get() = 1.0 }
@@ -162,7 +167,7 @@ object Hot {
 
     /**
      * The Hot list, as the plan scores it: Reddit rank ≤ 30 gives 3 × (31 − rank) / 30, and then 2× as often as yesterday +2, 4× +3;
-     * a move of 5 % +2, 10 % +3; volume 2× the usual +1, 4× +2; each podcast that named it in 48 hours +2 (+1 more in the title);
+     * a move of 5 % +2, 10 % +3; volume 2× the usual +1, 4× +2; each podcast that named it in 48 hours +2 (+1 more in the title, only 1 when just its closing list names it);
      * 2 or more videos and posts of the investors +1; Reddit posts +1; earnings within 3 days +1. Score 2 or more, top [top], ties by symbol.
      * [voices] and [posts] only when Setup has them on; [quotes] give today's move, else the mover's own; [names] fill in names nobody else gave.
      */
@@ -175,6 +180,7 @@ object Hot {
         val moving = movers.distinctBy { it.symbol }.associateBy { it.symbol }
         val recent = episodes.filter { now - it.time in 0..48 * HOUR }
         val titled = recent.associateWith { Voices.symbols(it.title, favorites) }
+        val spoken = recent.associateWith { Voices.symbols(it.title + " " + it.description, favorites) }
         fun count(titles: List<String>) = titles.flatMap { Voices.symbols(it, favorites) }.groupingBy { it }.eachCount()
         val talk = count(voices.filter { now - it.time in 0..24 * HOUR }.map { it.title })
         val posted = count(posts.map { it.title })
@@ -187,7 +193,7 @@ object Hot {
                 }
                 (quotes[s]?.change ?: moving[s]?.change)?.takeIf { abs(it) >= 5 }?.let { add(Reason.Move(it)) }
                 moving[s]?.volumeRatio?.takeIf { it >= 2 }?.let { add(Reason.Volume(it)) }
-                recent.filter { s in it.symbols }.groupBy { it.show }.forEach { (show, eps) -> add(Reason.Podcast(show, eps.any { s in titled.getValue(it) })) }
+                recent.filter { s in it.symbols }.groupBy { it.show }.forEach { (show, eps) -> add(Reason.Podcast(show, eps.any { s in titled.getValue(it) }, eps.none { s in spoken.getValue(it) })) }
                 talk[s]?.takeIf { it >= 2 }?.let { add(Reason.Investors(it)) }
                 posted[s]?.let { add(Reason.Posts(it)) }
                 Agenda.next(earnings, s, now, zone)?.takeIf { it.actual == null && it.time - now <= 3 * 24 * HOUR }?.let { add(Reason.Earnings(it.time)) }

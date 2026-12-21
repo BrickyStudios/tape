@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_hot">Zocken</string>
+    <string name="hot_risk">Was sich gerade bewegt und worüber geredet wird. Keine Empfehlung: Große Ausschläge sind großes Risiko, ein Hebel vervielfacht beides.</string>
+    <string name="hot_filter_all">Alle</string>
+    <string name="hot_filter_reddit">Reddit</string>
+    <string name="hot_filter_podcasts">Podcasts</string>
+    <string name="hot_filter_movers">Ausschläge</string>
+    <string name="hot_empty">Gerade sticht nichts heraus.</string>
+    <string name="hot_mentions">Reddit %1$s×</string>
+    <string name="hot_rising">%1$d× mehr als gestern</string>
+    <string name="hot_move">%1$s heute</string>
+    <string name="hot_volume">Volumen %1$d×</string>
+    <plurals name="hot_investors">
+        <item quantity="one">%d Influencer</item>
+        <item quantity="other">%d Influencer</item>
+    </plurals>
+    <plurals name="hot_posts">
+        <item quantity="one">%d Reddit-Beitrag</item>
+        <item quantity="other">%d Reddit-Beiträge</item>
+    </plurals>
+    <string name="hot_earnings">Zahlen %1$s</string>
+    <string name="hot_today">heute</string>
+    <string name="hot_podcasts">Aus den Podcasts</string>
+    <string name="hot_more">Mehr zum Zocken ›</string>
+</resources>

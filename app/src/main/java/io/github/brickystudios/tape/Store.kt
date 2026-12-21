@@ -232,6 +232,32 @@ class Store(ctx: Context) {
         get() = p.getBoolean("redditPosts", false)
         set(v) = p.edit().putBoolean("redditPosts", v).apply()
 
+    /** Yahoo's day lists (gainers, losers, most traded) from the last check, for Hot. */
+    var movers: List<Mover>
+        get() = array("movers").map { Mover(it.getString("s"), it.optString("n"), it.getDouble("p"), it.getDouble("c"), it.optLong("v"), it.optLong("a"), it.optString("cur"), it.optLong("t"), it.optString("z", "UTC")) }
+        set(v) = put("movers", v.map {
+            JSONObject().put("s", it.symbol).put("n", it.name).put("p", it.price).put("c", it.previousClose).put("v", it.volume).put("a", it.avgVolume).put("cur", it.currency).put("t", it.time).put("z", it.zone)
+        })
+
+    /** The podcasts' newest episodes with the stocks they name. */
+    var episodes: List<Episode>
+        get() = array("episodes").map {
+            val sy = it.optJSONArray("sy") ?: JSONArray()
+            Episode(it.getString("sh"), it.getString("ti"), it.optString("d"), it.getLong("t"), it.getString("l"), (0 until sy.length()).map(sy::getString))
+        }
+        set(v) = put("episodes", v.map { JSONObject().put("sh", it.show).put("ti", it.title).put("d", it.description).put("t", it.time).put("l", it.link).put("sy", JSONArray(it.symbols)) })
+
+    // shortcut: grows by at most 12 names a run and never forgets; upgrade to dropping names unseen for a month if it passes a few thousand
+    /** Company names from the podcasts and the symbol Yahoo's search gave each, "" for none: each name is asked once. */
+    var symbolCache: Map<String, String>
+        get() = runCatching { JSONObject(p.getString("symbolCache", "{}")!!) }.getOrDefault(JSONObject()).let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
+        set(v) = p.edit().putString("symbolCache", JSONObject(v).toString()).apply()
+
+    /** The Hot page's filter chip. */
+    var hotFilter: HotFilter
+        get() = runCatching { HotFilter.valueOf(p.getString("hotFilter", "")!!) }.getOrDefault(HotFilter.ALL)
+        set(v) = p.edit().putString("hotFilter", v.name).apply()
+
     private fun array(key: String): List<JSONObject> {
         val a = runCatching { JSONArray(p.getString(key, "[]")) }.getOrDefault(JSONArray())
         return (0 until a.length()).map(a::getJSONObject)

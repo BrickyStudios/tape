@@ -159,6 +159,17 @@ class NewsTest {
         assertEquals(1, News.cluster(listOf(aapl, nvda.copy(tickers = emptyList()))).size)
     }
 
+    @Test fun `two press releases of one deal, worded apart, show once`() {
+        val globe = story("X-energy, Amazon, Vistra Announce 1 GW Advanced SMR Project in Pennsylvania", "GlobeNewswire", "2026-12-21T11:00:00Z").copy(tickers = listOf("AMZN"))
+        val prn = story("Vistra, Amazon, and X-energy Partner to Advance Development of 1-Gigawatt Advanced Nuclear Project in PJM", "PR Newswire", "2026-12-21T11:00:30Z").copy(tickers = listOf("AMZN"))
+        assertEquals(listOf(prn to 1), News.cluster(listOf(globe, prn)))
+        // the same names a day later are a new story, and beat and miss share too few words
+        assertEquals(2, News.cluster(listOf(globe, prn.copy(time = globe.time + 24 * HOUR))).size)
+        val beat = story("Nvidia stock rises after earnings beat estimates", "Reuters", "2026-11-19T21:00:00Z")
+        val miss = story("Nvidia stock falls after earnings miss estimates", "CNBC", "2026-11-19T21:30:00Z")
+        assertEquals(2, News.cluster(listOf(beat, miss)).size)
+    }
+
     @Test fun `German headlines cluster among themselves, a German and an English one stay apart`() {
         val onvista = story("Rheinmetall erhöht Umsatzprognose nach Großauftrag der Bundeswehr", "onvista", "2026-11-19T09:10:00Z")
         val hb = story("Großauftrag der Bundeswehr: Rheinmetall erhöht Umsatzprognose", "Handelsblatt", "2026-11-19T09:05:00Z")

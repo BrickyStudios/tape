@@ -1,5 +1,6 @@
 package io.github.brickystudios.tape
 
+import kotlin.math.abs
 import org.json.JSONObject
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
@@ -181,7 +182,8 @@ object News {
             val story = stories.asReversed().asSequence().takeWhile { it[0].first.time - item.time <= 12 * HOUR }
                 .firstOrNull { s ->
                     s.none { it.first.source == item.source } &&
-                        s.any { (o, ow) -> (o.tickers.isEmpty() || item.tickers.isEmpty() || o.tickers.any { it in item.tickers }) && similar(ow, w) }
+                        s.any { (o, ow) -> (o.tickers.isEmpty() || item.tickers.isEmpty() || o.tickers.any { it in item.tickers }) &&
+                            (similar(ow, w) || (abs(o.time - item.time) <= 3 * HOUR && close(ow, w))) }
                 }
             if (story != null) story += item to w else stories += mutableListOf(item to w)
         }
@@ -192,6 +194,15 @@ object News {
     private fun similar(a: Set<String>, b: Set<String>): Boolean {
         val shared = a.count { it in b }
         return shared > 0 && 2 * shared >= a.size + b.size - shared
+    }
+
+    /**
+     * Two press releases of one deal, worded apart ("X-energy, Amazon, Vistra Announce …" and "Vistra, Amazon, and X-energy Partner …"):
+     * 4 or more shared words that make up 60 % of the shorter headline. Only within 3 hours, so a company's names alone do not chain a week.
+     */
+    private fun close(a: Set<String>, b: Set<String>): Boolean {
+        val shared = a.count { it in b }
+        return shared >= 4 && shared * 5 >= minOf(a.size, b.size) * 3
     }
 
     /** "stock", "Aktie" and the like say nothing about which story it is: "Apple stock rises" and "Tesla stock rises" are two. */

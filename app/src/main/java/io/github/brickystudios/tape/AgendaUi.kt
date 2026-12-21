@@ -76,7 +76,9 @@ fun todayLine(ctx: Context, releases: List<Indicator>, earnings: List<Earning>, 
     val time = android.text.format.DateFormat.getTimeFormat(ctx)
     val rel = Agenda.rows(releases.filter { it.time in from until to }).map { row -> time.format(Date(row[0].time)) + " " + placeLabel(ctx, row[0].place) + " " + releaseName(ctx, row) }
     val mine = favorites.mapTo(HashSet()) { it.symbol }
-    val reports = earnings.filter { it.time in from until to }.sortedWith(compareByDescending<Earning> { it.symbol in mine }.thenByDescending { it.rank }).take(4).map { it.symbol }
+    // one company once: Yahoo lists a report under each listing (RF5.F, RF5.SG, RF5.DU)
+    val reports = earnings.filter { it.time in from until to }.sortedWith(compareByDescending<Earning> { it.symbol in mine }.thenByDescending { it.rank })
+        .distinctBy { it.name.ifEmpty { it.symbol } }.take(4).map { it.symbol }
     val parts = rel + listOfNotNull(reports.takeIf { it.isNotEmpty() }?.let { ctx.getString(R.string.agenda_reports, it.joinToString(", ")) })
     return parts.takeIf { it.isNotEmpty() }?.joinToString("  ·  ")
 }
@@ -105,11 +107,12 @@ fun LazyListScope.agendaItems(releases: List<Indicator>, earnings: List<Earning>
 fun LazyListScope.agendaNext(releases: List<Indicator>, earnings: List<Earning>, favorites: List<Favorite>, quotes: Map<String, Quote>, now: Long, n: Int, onOpen: (String) -> Unit) {
     val zone = ZoneId.systemDefault()
     val mine = favorites.mapTo(HashSet()) { it.symbol }
-    fun day(d: Long) = dayEntries(releases, earnings, mine, Agenda.dayStart(now, zone, d), Agenda.dayStart(now, zone, d + 1), yesterday = false)
-    // releases and your reports before the most watched others, which fill up; then back in time order
-    val next = (1L..6L).flatMap { day(it) }.sortedBy { it.second == 2 }.take(n).sortedBy { it.first }
+    // Home shows releases and your own reports only: in a quiet week the most watched others are foreign listings nobody here follows
+    val yours = earnings.filter { it.symbol in mine }
+    fun day(d: Long) = dayEntries(releases, yours, mine, Agenda.dayStart(now, zone, d), Agenda.dayStart(now, zone, d + 1), yesterday = false)
+    val next = (1L..6L).flatMap { day(it) }.take(n)
     if (day(0).isNotEmpty()) item(key = "an:today") {
-        todayLine(LocalContext.current, releases, earnings, favorites, now)?.let { line ->
+        todayLine(LocalContext.current, releases, yours, favorites, now)?.let { line ->
             Text(stringResource(R.string.today) + ":  " + line, Modifier.padding(vertical = 12.dp), style = HeadlineStyle, maxLines = 3, overflow = TextOverflow.Ellipsis)
             HorizontalDivider(color = Hairline)
         }
@@ -122,7 +125,7 @@ private fun dayEntries(releases: List<Indicator>, earnings: List<Earning>, mine:
     val rows = if (yesterday) emptyList() else Agenda.rows(releases.filter { it.time in from until to })
     val day = earnings.filter { it.time in from until to && (!yesterday || it.actual != null) }
     val yours = day.filter { it.symbol in mine }
-    val watched = day.filter { it.symbol !in mine }.sortedByDescending { it.rank }.take(5)
+    val watched = day.filter { it.symbol !in mine }.sortedByDescending { it.rank }.distinctBy { it.name.ifEmpty { it.symbol } }.take(5)
     val entries = rows.map { Triple(it[0].time, 0, it as Any) } + yours.map { Triple(it.time, 1, it as Any) } + watched.map { Triple(it.time, 2, it as Any) }
     return entries.sortedWith(compareBy({ it.first }, { it.second }))
 }

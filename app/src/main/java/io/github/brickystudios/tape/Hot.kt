@@ -171,17 +171,22 @@ object Hot {
      * 2 or more videos and posts of the investors +1; Reddit posts +1; earnings within 3 days +1. Score 2 or more, top [top], ties by symbol.
      * [voices] and [posts] only when Setup has them on; [quotes] give today's move, else the mover's own; [names] fill in names nobody else gave.
      */
+    /** The share class that stands for a company with two (GOOG and GOOGL), so [rank] shows it once. */
+    private val SAME = mapOf("GOOG" to "GOOGL", "BRK-A" to "BRK-B", "FOX" to "FOXA", "NWS" to "NWSA")
+    fun one(symbol: String) = SAME[symbol] ?: symbol
+
     fun rank(
         mentions: List<Mention>, movers: List<Mover>, episodes: List<Episode>, voices: List<Item>, posts: List<Post>, earnings: List<Earning>,
         quotes: Map<String, Quote>, now: Long, zone: ZoneId, favorites: List<Favorite> = emptyList(), names: Map<String, String> = emptyMap(),
         filter: HotFilter = HotFilter.ALL, top: Int = 15,
     ): List<HotStock> {
-        val ape = mentions.associateBy { it.symbol }
-        val moving = movers.distinctBy { it.symbol }.associateBy { it.symbol }
-        val recent = episodes.filter { now - it.time in 0..48 * HOUR }
-        val titled = recent.associateWith { Voices.symbols(it.title, favorites) }
-        val spoken = recent.associateWith { Voices.symbols(it.title + " " + it.description, favorites) }
-        fun count(titles: List<String>) = titles.flatMap { Voices.symbols(it, favorites) }.groupingBy { it }.eachCount()
+        // one company, two share classes (GOOG and GOOGL): one row, their Reddit mentions added up
+        val ape = mentions.groupBy { one(it.symbol) }.mapValues { (s, m) -> Mention(s, m[0].name, m.sumOf { it.mentions }, m.sumOf { it.before }, m.minOf { it.rank }) }
+        val moving = movers.distinctBy { one(it.symbol) }.associateBy { one(it.symbol) }
+        val recent = episodes.filter { now - it.time in 0..48 * HOUR }.map { it.copy(symbols = it.symbols.map(::one).distinct()) }
+        val titled = recent.associateWith { e -> Voices.symbols(e.title, favorites).map(::one) }
+        val spoken = recent.associateWith { e -> Voices.symbols(e.title + " " + e.description, favorites).map(::one) }
+        fun count(titles: List<String>) = titles.flatMap { t -> Voices.symbols(t, favorites).map(::one).distinct() }.groupingBy { it }.eachCount()
         val talk = count(voices.filter { now - it.time in 0..24 * HOUR }.map { it.title })
         val posted = count(posts.map { it.title })
         val candidates = ape.keys + moving.keys + recent.flatMap { it.symbols } + talk.keys + posted.keys

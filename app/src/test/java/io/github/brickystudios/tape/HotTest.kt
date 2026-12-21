@@ -151,6 +151,12 @@ class HotTest {
         assertEquals(3.0, b[0].score, 1e-9)
     }
 
+    @Test fun `two share classes of one company make one row`() {
+        val b = rank(mentions = listOf(Mention("GOOGL", "Alphabet", 26, 12, 9), Mention("GOOG", "Alphabet", 35, 9, 6)))
+        assertEquals(listOf("GOOGL"), b.map { it.symbol })
+        assertEquals(listOf(Reason.Mentions(61, 6), Reason.Rising(61.0 / 21)), b[0].reasons)
+    }
+
     @Test fun `ties go by symbol, filters keep their kind`() {
         assertEquals(listOf("AAPL", "AMZN", "TSLA"), rank(movers = listOf(mover("TSLA", -6.0), mover("AAPL", 6.0), mover("AMZN", 7.0))).map { it.symbol })
         val mentions = listOf(Mention("TSLA", "Tesla", 1240, 300, 1))

@@ -60,12 +60,13 @@ import java.util.Date
 /**
  * One stock (or market row) in full: price, chart with a finger readout, your position, the day's figures, leverage,
  * what the latest event means, and every headline about it. [openTrade]: open with the buy sheet showing.
+ * [live]: a US stock's newer price than the close, already in [quote]; the chart stays New York's, against its own close.
  */
 @Composable
 fun Detail(
     symbol: String, name: String, quote: Quote?, ext: Ext?, earning: Earning?, mention: Mention?, follow: Favorite?, plain: Boolean,
     news: List<Item>, levels: Levels?, now: Long, threshold: Int, onFollow: (Favorite, Boolean?) -> Unit,
-    voices: List<Item> = emptyList(), openTrade: Boolean = false, onBack: () -> Unit,
+    voices: List<Item> = emptyList(), openTrade: Boolean = false, live: Live? = null, onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val ctx = LocalContext.current
@@ -80,6 +81,8 @@ fun Detail(
     val dayChart by produceState<Chart?>(null, symbol) { if (quote == null) value = Wire.chart(symbol, Range.D1).getOrNull() }
     val quote = quote ?: dayChart?.let { Quote(symbol, it.price, it.previousClose, it.times.lastOrNull() ?: now, it.zone, it.currency) }
     val title = name.ifEmpty { dayChart?.name ?: c?.name.orEmpty() }
+    // the day chart is the last New York session: its dashed line is that session's previous close, not the live price's base
+    val chartClose = (live?.close ?: quote)?.previousClose
     // off the list: news and levels are asked when the page opens; on the list they come with every check
     val asked by produceState<List<Item>?>(null, symbol, title) { if (!watched && !plain && title.isNotEmpty()) value = Wire.newsFor(Favorite(symbol, title)) }
     val news = if (watched) news else asked.orEmpty()
@@ -123,7 +126,7 @@ fun Detail(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (s != null) {
                         // 1 day compares with yesterday's close like the header; longer ranges with their first point
-                        val base = (if (range == Range.D1) quote?.previousClose ?: c?.previousClose else null) ?: c?.closes?.firstOrNull() ?: s.first
+                        val base = (if (range == Range.D1) chartClose ?: c?.previousClose else null) ?: c?.closes?.firstOrNull() ?: s.first
                         ChangeTag((s.first - base) / base * 100)
                         Spacer(Modifier.size(8.dp))
                         Text(moment(ctx, s.second, range), style = MetaStyle)
@@ -133,6 +136,7 @@ fun Detail(
                         Text(stringResource(R.string.since_close), style = MetaStyle)
                     }
                 }
+                if (s == null && live != null) Text(liveText(live, withClose = false), Modifier.padding(top = 8.dp), style = MetaStyle.copy(color = Text1).merge(Tnum))
                 if (s == null && after != null) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +169,7 @@ fun Detail(
                         }
                         c.closes.size < 2 -> Text(stringResource(R.string.chart_empty), Modifier.align(Alignment.Center), style = MetaStyle)
                         else -> {
-                            val pc = if (range == Range.D1) quote?.previousClose ?: c.previousClose else null
+                            val pc = if (range == Range.D1) chartClose ?: c.previousClose else null
                             PriceChart(c, pc, rangeLabel(range), fmt(c.closes.first()), fmt(c.closes.last())) { scrub = it }
                             // the scale: highest and lowest value shown, small and muted at the right edge
                             val hi = maxOf(c.closes.max(), pc ?: c.closes.max())

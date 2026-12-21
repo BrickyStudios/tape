@@ -74,14 +74,25 @@ class Store(ctx: Context) {
         get() = quotesAt("quotes")
         set(v) = putQuotes("quotes", v)
 
-    private fun quotesAt(key: String) = array(key).map { Quote(it.getString("s"), it.getDouble("p"), it.getDouble("c"), it.getLong("t"), it.optString("z", "UTC"), it.optString("cur")) }
-    private fun putQuotes(key: String, v: List<Quote>) =
-        put(key, v.map { JSONObject().put("s", it.symbol).put("p", it.price).put("c", it.previousClose).put("t", it.time).put("z", it.zone).put("cur", it.currency) })
+    private fun quote(o: JSONObject) = Quote(o.getString("s"), o.getDouble("p"), o.getDouble("c"), o.getLong("t"), o.optString("z", "UTC"), o.optString("cur"))
+    private fun json(q: Quote) = JSONObject().put("s", q.symbol).put("p", q.price).put("c", q.previousClose).put("t", q.time).put("z", q.zone).put("cur", q.currency)
+    private fun quotesAt(key: String) = array(key).map(::quote)
+    private fun putQuotes(key: String, v: List<Quote>) = put(key, v.map(::json))
 
     /** Market overview prices (indices, gold, oil, bitcoin, euro), kept when a check fails. */
     var market: List<Quote>
         get() = quotesAt("market")
         set(v) = putQuotes("market", v)
+
+    /** Each US stock's German listing ("NVD.F"), "" for none, see [Live.german]; asked once while the stock is on the list. */
+    var twinCache: Map<String, String>
+        get() = runCatching { JSONObject(p.getString("twinCache", "{}")!!) }.getOrDefault(JSONObject()).let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
+        set(v) = p.edit().putString("twinCache", JSONObject(v).toString()).apply()
+
+    /** The German listings' last prices in euros, by the US symbol; never favorites, alerts or market rows. */
+    var twins: Map<String, Quote>
+        get() = runCatching { JSONObject(p.getString("twins", "{}")!!) }.getOrDefault(JSONObject()).let { o -> o.keys().asSequence().associateWith { quote(o.getJSONObject(it)) } }
+        set(v) = p.edit().putString("twins", JSONObject(v.mapValues { json(it.value) }).toString()).apply()
 
     /** Today's 5-minute closes per symbol, for the small lines next to each row. */
     var points: Map<String, List<Double>>

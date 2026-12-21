@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- where a US stock's newer price traded while New York is shut; exchange names stay as they are -->
+    <string name="live_frankfurt" translatable="false">Frankfurt</string>
+    <string name="live_stuttgart" translatable="false">Stuttgart</string>
+    <!-- "close Fri $141.22": the last New York close the row's change is against -->
+    <string name="live_close">close %1$s %2$s</string>
+</resources>

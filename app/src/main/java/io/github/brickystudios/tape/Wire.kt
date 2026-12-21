@@ -47,6 +47,8 @@ object Wire {
     val market = MutableStateFlow<List<Quote>>(emptyList())
     val points = MutableStateFlow<Map<String, List<Double>>>(emptyMap())
     val ext = MutableStateFlow<Map<String, Ext>>(emptyMap())
+    /** US stocks' German prices (Frankfurt or Stuttgart, euros) by the US symbol, see [Live]. */
+    val twins = MutableStateFlow<Map<String, Quote>>(emptyMap())
     val releases = MutableStateFlow<List<Indicator>>(emptyList())
     val earnings = MutableStateFlow<List<Earning>>(emptyList())
     val mentions = MutableStateFlow<List<Mention>>(emptyList())
@@ -72,6 +74,7 @@ object Wire {
         market.value = s.market
         points.value = s.points
         ext.value = s.ext
+        twins.value = s.twins
         releases.value = s.releases
         earnings.value = s.earnings
         mentions.value = s.mentions
@@ -122,16 +125,22 @@ object Wire {
         // the 5 most named on Reddit get prices too, like the MSW Daily App shows them with their move
         val withMarket = stocks || foreground
         val buzz = (store.mentions.take(5).map { it.symbol } + if (withMarket) hotSymbols(store, favorites, now) else emptyList()).distinct()
-        val symbols = (favorites.map { it.symbol } + MARKET + buzz + Portfolio.fxSymbols(store.quotes.map { it.currency } + store.lots.map { it.currency }, store.home)).distinct()
+        val fav = favorites.mapTo(HashSet()) { it.symbol }
+        // US stocks' German listings ride along with the market rows: Frankfurt trades them from 8:00, two hours before the pre-market
+        val us = store.quotes.filter { it.symbol in fav && Live.us(it) }
+        val twinCache = store.twinCache
+        val twinOf = us.mapNotNull { q -> twinCache[q.symbol]?.takeIf { it.isNotEmpty() }?.let { q.symbol to it } }.toMap()
+        val lookups = if (stocks) us.filter { it.symbol !in twinCache }.take(Live.LOOKUPS).map { q -> async { q.symbol to findTwin(favorites.first { it.symbol == q.symbol }, q) } } else emptyList()
+        val symbols = (favorites.map { it.symbol } + MARKET + buzz + Portfolio.fxSymbols(store.quotes.map { it.currency } + store.lots.map { it.currency }, store.home) + twinOf.values.flatMap(Live::listings)).distinct()
         val slow = slowSources(store, favorites, now, stocksNow)
         val prices = async { runCatching { (if (withMarket) symbols else favorites.map { it.symbol }).chunked(20).flatMap { c -> News.parseSpark(get(News.sparkUrl(c))) } } }
         val lines = if (stocks) async { runCatching { symbols.chunked(20).map { c -> get(Market.pointsUrl(c)) } } } else null
         val answers = (feeds + perStock).awaitAll()
         val all = prices.await()
-        val fav = favorites.mapTo(HashSet()) { it.symbol }
         val priced = if (favorites.isEmpty()) null else all.map { q -> q.filter { it.symbol in fav } }
         // exchange rates for the depot ride along with the market rows and are kept with them
         val marketGot = if (withMarket) all.getOrNull()?.filter { it.symbol in MARKET || it.symbol in buzz || it.symbol.endsWith("=X") } else null
+        val twinGot = if (withMarket) all.getOrNull()?.associateBy { it.symbol }?.let { got -> twinOf.mapNotNull { (s, t) -> Live.pick(t, got)?.let { s to it } }.toMap() } else null
         val linesJson = lines?.await()?.getOrNull()
         val linesGot = linesJson?.fold(emptyMap<String, List<Double>>()) { m, j -> m + Market.parsePoints(j) }
         val extGot = linesJson?.fold(emptyMap<String, Ext>()) { m, j -> m + Market.parseExt(j) }
@@ -157,6 +166,7 @@ object Wire {
         val kept = answers.flatMap { it.items.orEmpty() }.filter { it.wire || News.tag(it, favorites).tickers.isNotEmpty() }
         val merged = News.merge(old, kept)
 
+        // shortcut: alerts ring on the official US prices only, not on German or pre-market ones; upgrade when someone asks for a morning alert
         val threshold = store.threshold
         val got = priced?.getOrNull()
         // like news: a stock's first price only sets the mark (adding a stock that is already up 8 % does not ring)
@@ -173,6 +183,7 @@ object Wire {
         // a US stock has no regular-session line yet in the early pre-market: it keeps yesterday's, which matches its price
         if (!linesGot.isNullOrEmpty()) { val p = store.points.filterKeys { it in symbols } + linesGot; store.points = p; points.value = p }
         if (extGot != null) { store.ext = extGot; ext.value = extGot }
+        if (!twinGot.isNullOrEmpty()) { store.twins = twinGot; twins.value = twinGot }
         store.primed = primed
         store.status = status
         store.lastCheck = now
@@ -192,6 +203,10 @@ object Wire {
             Notify.brief(ctx, marketGot, now, store.releases, store.earnings, favorites)
         }
         val spoken = if (quiet || !store.squawk) emptyList() else Notify.spoken(events, market, moves)
+        // after the alerts too: a search that failed (null) is asked again next time, a stock taken off the list is forgotten
+        if (lookups.isNotEmpty() || twinCache.keys.any { it !in fav }) {
+            store.twinCache = (twinCache + lookups.awaitAll().mapNotNull { (s, t) -> t?.let { s to it } }).filterKeys { it in fav }
+        }
         // last: a slow archive must not hold back prices and alerts; if the 30 s run out, the slow ones simply try again later
         if (slow.isNotEmpty()) store.status = store.status + slow.mapValues { (_, job) -> job.await().let { (ok, error) -> Check(now, if (ok) null else error) } }
         spoken
@@ -341,6 +356,18 @@ object Wire {
         val google = runCatching { News.parseRss(get(News.googleUrl(f)), GOOGLE) }
         return Answer("google:" + f.symbol, google.getOrNull()?.map { it.copy(wire = false) }, listOf(yahooCheck, GOOGLE to google.exceptionOrNull()?.let(::reason)))
     }
+
+    /**
+     * A US stock's German listing ("NVD.F"), "" when Yahoo knows none or its price is not this stock's (±10 % in dollars against [us]);
+     * null when Yahoo did not answer, so the next check asks again. Up to 3 searches and one small price request, once per stock.
+     */
+    // shortcut: checked once against the last US close, so a stock added the morning after a gap of more than 10 % keeps "" until it is added again; upgrade by asking "" entries again after a week
+    private fun findTwin(f: Favorite, us: Quote): String? = runCatching {
+        val twin = Live.queries(f).firstNotNullOfOrNull { Live.german(get(News.lookupUrl(it))) } ?: return ""
+        val q = News.parseSpark(get(News.sparkUrl(Live.listings(twin) + Live.EURUSD))).associateBy { it.symbol }
+        val eurusd = q[Live.EURUSD]?.price ?: return null
+        if (Live.plausible(Live.pick(twin, q), us, eurusd)) twin else ""
+    }.getOrNull()
 
     /** Alongside Yahoo, not instead: Seeking Alpha has the analyst and insider items, Yahoo the wider press. */
     private fun seekingAlpha(f: Favorite): Answer {

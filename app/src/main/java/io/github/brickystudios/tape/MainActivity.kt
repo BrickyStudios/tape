@@ -154,8 +154,9 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>, page: Mutab
     val checking by Wire.checking.collectAsStateWithLifecycle()
     val quotes by Wire.quotes.collectAsStateWithLifecycle()
     val market by Wire.market.collectAsStateWithLifecycle()
-    val points by Wire.points.collectAsStateWithLifecycle()
+    val dayLines by Wire.points.collectAsStateWithLifecycle()
     val ext by Wire.ext.collectAsStateWithLifecycle()
+    val twins by Wire.twins.collectAsStateWithLifecycle()
     val releases by Wire.releases.collectAsStateWithLifecycle()
     val earnings by Wire.earnings.collectAsStateWithLifecycle()
     val mentions by Wire.mentions.collectAsStateWithLifecycle()
@@ -219,7 +220,14 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>, page: Mutab
     val minute = now / MINUTE
     val homeNews = remember(watchlist, wire, words, minute) { News.cluster(importantNews(watchlist, wire, words, now)).take(5) }
     val zone = remember { java.time.ZoneId.systemDefault() }
-    val byQuote = remember(quotes, market) { (quotes + market).associateBy { it.symbol } }
+    // a US stock's newest price while New York is shut (Frankfurt from 8:00, then the pre-market), wherever its current price shows;
+    // Wire's quotes keep the official close for the alerts. The minute: the session opening ends it.
+    val live = remember(quotes, ext, twins, market, dayLines, minute) {
+        val eurusd = market.firstOrNull { it.symbol == Live.EURUSD }?.price
+        quotes.mapNotNull { q -> val t = twins[q.symbol]; Live.of(q, dayLines[q.symbol], ext[q.symbol], t, t?.let { dayLines[it.symbol] }, eurusd, now)?.let { q.symbol to it } }.toMap()
+    }
+    val points = remember(dayLines, live) { dayLines + live.mapNotNull { (s, l) -> l.line?.let { s to it } } }
+    val byQuote = remember(quotes, market, live) { (quotes + market).associateBy { it.symbol } + live.mapValues { it.value.quote } }
     val depot = rememberDepot(favorites, byQuote)
     val hot = rememberHot(favorites, byQuote, now)
     // read again when a deeper page closes: Customize home writes it
@@ -235,7 +243,7 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>, page: Mutab
         val q = byQuote[f.symbol]
         QuoteRow(
             f.symbol, f.name, q, points[f.symbol], plain = false, mono = true, stale = stale(f.symbol, q, now), ext = ext[f.symbol],
-            hint = earningHint(Agenda.next(earnings, f.symbol, now, zone), now), signal = signalHint(levels[f.symbol], q, f.own),
+            hint = earningHint(Agenda.next(earnings, f.symbol, now, zone), now), signal = signalHint(levels[f.symbol], q, f.own), live = live[f.symbol],
         ) { openStock(f.symbol) }
     }
 
@@ -270,6 +278,7 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>, page: Mutab
                         ?: earnings.firstOrNull { it.symbol == detail }?.name.orEmpty(),
                     quote = byQuote[detail],
                     ext = ext[detail],
+                    live = live[detail],
                     earning = Agenda.next(earnings, detail, now, zone),
                     mention = mentions.firstOrNull { it.symbol == detail },
                     follow = fav,

@@ -224,13 +224,15 @@ fun priceText(q: Quote, plain: Boolean) = if (plain) Market.number(q.price) else
 /**
  * One row of the watchlist or the market list, 72 dp: who | today's line | price over change.
  * TalkBack reads it as one sentence: "NVIDIA, 165,05 $, ▲ +31,5 %".
+ * [live]: a US stock's newer price than the close, already in [quote]; the line under the row says where and when it traded.
  */
 @Composable
-fun QuoteRow(title: String, subtitle: String, quote: Quote?, points: List<Double>?, plain: Boolean, mono: Boolean, stale: String?, ext: Ext? = null, hint: String? = null, signal: Pair<String, Color>? = null, onClick: (() -> Unit)?) {
+fun QuoteRow(title: String, subtitle: String, quote: Quote?, points: List<Double>?, plain: Boolean, mono: Boolean, stale: String?, ext: Ext? = null, hint: String? = null, signal: Pair<String, Color>? = null, live: Live? = null, onClick: (() -> Unit)?) {
     val change = quote?.change
     val after = ext?.takeIf { quote != null && it.time > quote.time }
     val price = quote?.let { priceText(it, plain) } ?: "—"
-    val extLabel = after?.let { stringResource(if (it.pre) R.string.ext_pre else R.string.ext_after) + " " + percent(it.change) }.orEmpty()
+    val liveLine = live?.let { liveText(it, withClose = true) }
+    val extLabel = after?.let { stringResource(if (it.pre) R.string.ext_pre else R.string.ext_after) + " " + Market.money(it.price, quote!!.currency) + " " + percent(it.change) } ?: liveLine.orEmpty()
     val spoken = "$subtitle $title, $price, " + (change?.let { (if (it >= 0) "▲ " else "▼ ") + percent(it) } ?: "") + " $extLabel " + listOfNotNull(signal?.first, hint).joinToString(", ")
     Column(
         Modifier.fillMaxWidth()
@@ -252,6 +254,8 @@ fun QuoteRow(title: String, subtitle: String, quote: Quote?, points: List<Double
                 if (stale != null) Text(stale, style = MetaStyle.copy(color = Text3), maxLines = 1) else ChangeTag(change)
             }
         }
+        // the newer price's source takes the full width, so a signal or an earnings date under it keeps its room
+        if (liveLine != null) Text(liveLine, style = MetaStyle.copy(color = Text3).merge(Tnum), maxLines = 1, overflow = TextOverflow.Ellipsis)
         // under the whole row, so it does not push the day line aside: a signal (amber to buy, red to sell), the earnings date, after hours on the right
         if (after != null || hint != null || signal != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -262,7 +266,7 @@ fun QuoteRow(title: String, subtitle: String, quote: Quote?, points: List<Double
                 },
                 Modifier.weight(1f), style = MetaStyle.copy(color = Text1), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (after != null) ExtLine(after)
+            if (after != null) ExtLine(after, quote!!.currency)
         }
     }
     HorizontalDivider(color = Hairline)
@@ -331,18 +335,37 @@ fun RegionHeader(region: Region, now: Long, first: Boolean) {
     )
 }
 
-/** "pre-market ▲ +0.3 %" under a US stock's price before the open and after the close, when that trade is newer than the close. */
+/** "after hours $338.20 ▲ +0.1 %" under a US stock's close in the evening, when that trade is newer than the close. */
 @Composable
-fun ExtLine(ext: Ext) {
+fun ExtLine(ext: Ext, currency: String) {
     val color = if (flat(ext.change)) Text2 else if (ext.change > 0) Up else Down
     Text(
         buildAnnotatedString {
-            append(stringResource(if (ext.pre) R.string.ext_pre else R.string.ext_after) + " ")
+            append(stringResource(if (ext.pre) R.string.ext_pre else R.string.ext_after) + " " + Market.money(ext.price, currency) + " ")
             withStyle(SpanStyle(color = color)) { append((if (flat(ext.change)) "" else if (ext.change > 0) "▲ " else "▼ ") + percent(ext.change)) }
         },
         style = MetaStyle.copy(color = Text3).merge(Tnum),
         maxLines = 1,
     )
+}
+
+/**
+ * Where and when a US stock's newer price traded, in the phone's time: "Frankfurt 09:12 · 133,78 €" or "pre-market 13:55";
+ * [withClose] adds the close it moves from, "close Fri $141.22", for a row that has no other place to say it.
+ */
+@Composable
+fun liveText(l: Live, withClose: Boolean): String {
+    val ctx = LocalContext.current
+    val at = DateFormat.getTimeFormat(ctx).format(Date(l.quote.time))
+    val ext = l.ext
+    // no pre-market trade means the German one is the newest (see Live.of)
+    val source = if (ext != null) stringResource(if (ext.pre) R.string.ext_pre else R.string.ext_after) + " " + at
+    else l.twin!!.let { t -> stringResource(if (t.symbol.endsWith(".SG")) R.string.live_stuttgart else R.string.live_frankfurt) + " " + at + " · " + Market.money(t.price, t.currency) }
+    if (!withClose) return source
+    // the close's weekday in New York, where it happened
+    val day = SimpleDateFormat("EEE", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone(Region.US.zone) }.format(Date(l.close.time))
+    // single spaces around the dots: the longest form has to fit a 360 dp phone at a larger font
+    return source + " · " + stringResource(R.string.live_close, day, Market.money(l.close.price, l.close.currency))
 }
 
 /** iOS-style continuous corners: the curve eases into the straight edge instead of meeting it at a kink. */

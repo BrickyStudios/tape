@@ -52,6 +52,8 @@ object Wire {
     val cot = MutableStateFlow<List<Cot>>(emptyList())
     val levels = MutableStateFlow<Map<String, Levels>>(emptyMap())
     val voices = MutableStateFlow<List<Item>>(emptyList())
+    val movers = MutableStateFlow<List<Mover>>(emptyList())
+    val episodes = MutableStateFlow<List<Episode>>(emptyList())
 
     /** The app is on screen: market rows every check, otherwise every 5 minutes (they never ring, and 17 rows cost data). */
     @Volatile var foreground = false
@@ -74,6 +76,8 @@ object Wire {
         cot.value = s.cot
         levels.value = s.levels
         voices.value = s.voiceItems
+        movers.value = s.movers
+        episodes.value = s.episodes
         lastCheck.value = s.lastCheck
     }
 
@@ -197,6 +201,8 @@ object Wire {
     const val HISTORY = "Yahoo Finance history"
     const val YOUTUBE = "YouTube"
     const val X = "X (Nitter)"
+    const val MOVERS = "Yahoo Finance movers"
+    const val PODCASTS = "Apple Podcasts"
 
     /**
      * The sources that change slowly, each on its own clock: calendar and earnings every 3 hours (5 minutes after a pull or a new stock),
@@ -260,6 +266,25 @@ object Wire {
             got.firstNotNullOfOrNull { it.exceptionOrNull() }?.takeIf { got.all { r -> r.isFailure } }?.let { throw it }
             got.flatMap { it.getOrDefault(emptyList()) }
         }) { if (it.isNotEmpty()) { store.posts = it; posts.value = it } }
+        // three lists of 25 are about 200 KB: only while the app is on screen (or pulled), where the Hot list is read
+        if ((foreground || stocksNow) && due(MOVERS, Hot.MOVERS_EVERY)) jobs += fetch(MOVERS, {
+            // one after the other: three Yahoo calls at once invite a 429
+            Hot.SCREENERS.flatMap { Hot.parseMovers(get(Hot.screenerUrl(it))) }.distinctBy { it.symbol }
+        }) { if (it.isNotEmpty()) { store.movers = it; movers.value = it } }
+        if (due(PODCASTS, Hot.PODCASTS_EVERY)) jobs += fetch(PODCASTS, {
+            val got = Hot.SHOWS.map { runCatching { get(Hot.podcastUrl(it)) } }
+            got.firstNotNullOfOrNull { it.exceptionOrNull() }?.takeIf { got.all { r -> r.isFailure } }?.let { throw it }
+            val answers = got.mapNotNull { it.getOrNull() }
+            // names neither known nor asked before, a few per run and one after the other; a failed search is asked again next run
+            val cache = store.symbolCache.toMutableMap()
+            answers.flatMap(Hot::names).distinct().filter { Hot.known(it) == null && it !in cache }.take(Hot.LOOKUPS).forEach { name ->
+                runCatching { Hot.firstEquity(get(News.lookupUrl(name))) }.onSuccess { cache[name] = it }
+            }
+            store.symbolCache = cache
+            val fresh = answers.flatMap { Hot.parseEpisodes(it, cache, favorites) }
+            // a show that did not answer keeps its last episodes
+            fresh + store.episodes.filter { old -> fresh.none { it.show == old.show } }
+        }) { store.episodes = it; episodes.value = it }
         return jobs.toMap()
     }
 

@@ -1,0 +1,42 @@
+{
+ "resultCount": 4,
+ "results": [
+  {
+   "wrapperType": "track",
+   "kind": "podcast",
+   "collectionId": 1552223343,
+   "collectionName": "Hot Bets - der Podcast über heiße Aktien",
+   "trackName": "Hot Bets - der Podcast über heiße Aktien"
+  },
+  {
+   "wrapperType": "podcastEpisode",
+   "kind": "podcast-episode",
+   "collectionName": "Hot Bets - der Podcast über heiße Aktien",
+   "trackName": "Alphabet vor Comeback? Google-KI, Waymo und der Long-Trade der Woche!",
+   "description": "Die Börsen starten mit Erholungstendenzen in die vorletzte Handelswoche des Jahres. Nach dem großen Verfall am Terminmarkt könnte bei geringeren Handelsumsätzen wieder Bewegung nach oben entstehen.",
+   "shortDescription": "Die Börsen starten mit Erholungstendenzen in die vorletzte Handelswoche des Jahres. Nach dem großen Verfall am Terminmarkt könnte bei geringeren Handelsumsätzen wieder Bewegung nach oben entstehen.",
+   "releaseDate": "2026-12-21T08:46:55Z",
+   "trackViewUrl": "https://podcasts.apple.com/us/podcast/alphabet-vor-comeback-google-ki-waymo-und-der-long/id1552223343?i=1000808640992&uo=4"
+  },
+  {
+   "wrapperType": "podcastEpisode",
+   "kind": "podcast-episode",
+   "collectionName": "Hot Bets - der Podcast über heiße Aktien",
+   "trackName": "Kommt jetzt die Weihnachts-Rallye? Rekord-Verfall, Oracle-Comeback und neue Risiken bei Nvidia!",
+   "description": "Steht an den Börsen die Weihnachts-Rallye bevor? Nach dem größten Verfallstag der Börsengeschichte mit einem geschätzten Derivatevolumen von 7,7 Billionen US-Dollar richtet sich der Blick auf die letzten Handelstage des Jahres. Kann der S&P 500 seine wichtige 200-Tage-Linie zurückerobern und zwischen den Jahren weiter zulegen?",
+   "shortDescription": "Steht an den Börsen die Weihnachts-Rallye bevor? Nach dem größten Verfallstag der Börsengeschichte mit einem geschätzten Derivatevolumen von 7,7 Billionen US-Dollar richtet sich der Blick auf die letzten Handelstage des Jahres. Kann der S&P 500 sei",
+   "releaseDate": "2026-12-18T16:15:35Z",
+   "trackViewUrl": "https://podcasts.apple.com/us/podcast/kommt-jetzt-die-weihnachts-rallye-rekord-verfall-oracle/id1552223343?i=1000808243590&uo=4"
+  },
+  {
+   "wrapperType": "podcastEpisode",
+   "kind": "podcast-episode",
+   "collectionName": "Hot Bets - der Podcast über heiße Aktien",
+   "trackName": "Bulle & Bär Depot Update",
+   "description": "Steht an den Börsen die Weihnachts-Rallye bevor? Nach dem größten Verfallstag der Börsengeschichte mit einem geschätzten Derivatevolumen von 7,7 Billionen US-Dollar richtet sich der Blick auf die letzten Handelstage des Jahres. Kann der S&P 500 seine wichtige 200-Tage-Linie zurückerobern und zwischen den Jahren weiter zulegen?",
+   "shortDescription": "Steht an den Börsen die Weihnachts-Rallye bevor? Nach dem größten Verfallstag der Börsengeschichte mit einem geschätzten Derivatevolumen von 7,7 Billionen US-Dollar richtet sich der Blick auf die letzten Handelstage des Jahres. Kann der S&P 500 sei",
+   "releaseDate": "2026-12-18T10:18:12Z",
+   "trackViewUrl": "https://podcasts.apple.com/us/podcast/bulle-b%C3%A4r-depot-update/id1552223343?i=1000808200878&uo=4"
+  }
+ ]
+}

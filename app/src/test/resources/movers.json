@@ -1,0 +1,68 @@
+{
+ "finance": {
+  "result": [
+   {
+    "id": "day_gainers",
+    "quotes": [
+     {
+      "symbol": "LBTYB",
+      "shortName": "Liberty Global Ltd.",
+      "quoteType": "EQUITY",
+      "regularMarketPrice": 17.0,
+      "regularMarketChangePercent": 22.30216,
+      "regularMarketPreviousClose": 13.9,
+      "regularMarketVolume": 32950,
+      "averageDailyVolume3Month": 13938,
+      "marketCap": 5650659328,
+      "currency": "USD",
+      "regularMarketTime": 1797627601,
+      "exchangeTimezoneName": "America/New_York"
+     },
+     {
+      "symbol": "RGTI",
+      "shortName": "Rigetti Computing, Inc.",
+      "quoteType": "EQUITY",
+      "regularMarketPrice": 13.21,
+      "regularMarketChangePercent": 17.422222,
+      "regularMarketPreviousClose": 11.25,
+      "regularMarketVolume": 36884469,
+      "averageDailyVolume3Month": 18686317,
+      "marketCap": 4528163328,
+      "currency": "USD",
+      "regularMarketTime": 1797627600,
+      "exchangeTimezoneName": "America/New_York"
+     },
+     {
+      "symbol": "ANT",
+      "shortName": "Anthropic, PBC",
+      "quoteType": "EQUITY",
+      "regularMarketPrice": 155.07,
+      "regularMarketChangePercent": 12.778187,
+      "regularMarketPreviousClose": 137.5,
+      "regularMarketVolume": 565757769,
+      "averageDailyVolume3Month": 238013176,
+      "marketCap": 2072765399040,
+      "currency": "USD",
+      "regularMarketTime": 1797627601,
+      "exchangeTimezoneName": "America/New_York"
+     },
+     {
+      "symbol": "QBTS",
+      "shortName": "D-Wave Quantum Inc.",
+      "quoteType": "EQUITY",
+      "regularMarketPrice": 10.42,
+      "regularMarketChangePercent": 11.80258,
+      "regularMarketPreviousClose": 9.32,
+      "regularMarketVolume": 31663191,
+      "averageDailyVolume3Month": 17943420,
+      "marketCap": 3960256512,
+      "currency": "USD",
+      "regularMarketTime": 1797627600,
+      "exchangeTimezoneName": "America/New_York"
+     }
+    ]
+   }
+  ],
+  "error": null
+ }
+}

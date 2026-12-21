@@ -1,5 +1,10 @@
 package io.github.brickystudios.tape
 
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -332,14 +337,23 @@ fun TradeSheet(
     val ok = n != null && px != null && !tooMany
     val focus = remember { FocusRequester() }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Ink, contentColor = Text1, dragHandle = { BottomSheetDefaults.DragHandle(color = Text3) }) {
+    // fully open from the start: half open, the keyboard covered the Save button
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Ink, contentColor = Text1, dragHandle = { BottomSheetDefaults.DragHandle(color = Text3) }) {
         LaunchedEffect(Unit) { focus.requestFocus() }
-        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        fun save() {
+            val now = System.currentTimeMillis()
+            onSave(Lot(now, symbol, if (isBuy) n!! else -n!!, px!!, cur, picked?.let(::noon) ?: now))
+        }
+        // imePadding: with the keyboard open, Save stays above it instead of under it
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(symbol, fontSize = 16.sp, fontFamily = FontFamily.Monospace, color = Text1)
             Choice(listOf(stringResource(R.string.depot_buy), stringResource(R.string.depot_sell)), if (isBuy) 0 else 1) { isBuy = it == 0 }
             Field(shares, { shares = it }, stringResource(R.string.depot_shares_label), null, Modifier.focusRequester(focus))
             if (tooMany) Text(stringResource(R.string.depot_too_many, sharesText(held)), style = MetaStyle.copy(color = Down))
-            Field(priceText, { priceText = it; edited = true }, stringResource(R.string.depot_price_label), cur)
+            Field(priceText, { priceText = it; edited = true }, stringResource(R.string.depot_price_label), cur, onDone = { if (ok) save() })
             if (own != home) Choice(listOf(own, home), if (cur == own) 0 else 1) {
                 val c = if (it == 0) own else home
                 if (!edited) priceText = prefill(c)
@@ -351,10 +365,7 @@ fun TradeSheet(
             }
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Pill).background(if (ok) Amber else Raised)
-                    .clickable(enabled = ok, role = Role.Button) {
-                        val now = System.currentTimeMillis()
-                        onSave(Lot(now, symbol, if (isBuy) n!! else -n!!, px!!, cur, picked?.let(::noon) ?: now))
-                    },
+                    .clickable(enabled = ok, role = Role.Button, onClick = ::save),
                 contentAlignment = Alignment.Center,
             ) { Text(stringResource(R.string.depot_save), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = if (ok) Ink else Text3) }
         }
@@ -391,7 +402,7 @@ private fun Choice(options: List<String>, selected: Int, modifier: Modifier = Mo
 
 /** A number field on Raised like search, decimal keyboard; only digits and a separator get in. */
 @Composable
-private fun Field(value: String, onChange: (String) -> Unit, label: String, suffix: String?, modifier: Modifier = Modifier) {
+private fun Field(value: String, onChange: (String) -> Unit, label: String, suffix: String?, modifier: Modifier = Modifier, onDone: (() -> Unit)? = null) {
     OutlinedTextField(
         value = value,
         onValueChange = { onChange(it.filter { c -> c.isDigit() || c == ',' || c == '.' }) },
@@ -400,7 +411,9 @@ private fun Field(value: String, onChange: (String) -> Unit, label: String, suff
         suffix = suffix?.let { { Text(it) } },
         singleLine = true,
         shape = RoundedCornerShape(10.dp),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+        // the last field saves from the keyboard's own key
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = if (onDone != null) ImeAction.Done else ImeAction.Next),
+        keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = Text1, unfocusedTextColor = Text1, cursorColor = Amber,
             focusedContainerColor = Raised, unfocusedContainerColor = Raised,

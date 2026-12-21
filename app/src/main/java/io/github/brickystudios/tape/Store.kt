@@ -19,6 +19,8 @@ class Store(ctx: Context) {
      * Taking one off forgets its first answers, so adding it again fills quietly instead of ringing.
      */
     fun follow(f: Favorite, own: Boolean?): List<Favorite> {
+        // shares still in the depot keep the stock owned: taking it off would hide the buys entered for it
+        val own = if (own != true && Portfolio.shares(f.symbol, lots) > 0) true else own
         val old = favorites
         val v = when {
             own == null -> old.filter { it.symbol != f.symbol }
@@ -29,6 +31,16 @@ class Store(ctx: Context) {
         favorites = v
         return v
     }
+
+    /** Buys and sales entered for the depot; a stock's lots stay when it leaves the list. See [Portfolio]. */
+    var lots: List<Lot>
+        get() = array("lots").map { Lot(it.getLong("i"), it.getString("s"), it.getDouble("n"), it.getDouble("p"), it.getString("c"), it.getLong("t")) }
+        set(v) = put("lots", v.map { JSONObject().put("i", it.id).put("s", it.symbol).put("n", it.shares).put("p", it.price).put("c", it.currency).put("t", it.time) })
+
+    /** The currency the depot sums up in, switchable on the depot page. */
+    var home: String
+        get() = p.getString("home", null) ?: Portfolio.defaultHome(java.util.Locale.getDefault())
+        set(v) = p.edit().putString("home", v).apply()
 
     var feeds: List<Feed>
         get() = if (!p.contains("feeds")) News.DEFAULT_FEEDS

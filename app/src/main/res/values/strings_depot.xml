@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the depot: what you own and at which prices -->
+    <string name="depot_title">Portfolio</string>
+    <string name="depot_value">Portfolio value</string>
+    <string name="depot_position">Your position</string>
+    <string name="depot_add_buy">Add a buy</string>
+    <string name="depot_add_sale">Add a sale</string>
+    <string name="depot_buy">Buy</string>
+    <string name="depot_sell">Sell</string>
+    <string name="depot_shares_label">Shares</string>
+    <string name="depot_price_label">Price per share</string>
+    <string name="depot_date">Date</string>
+    <string name="depot_today">Today</string>
+    <string name="depot_total">Total</string>
+    <string name="depot_gain">Gain/loss</string>
+    <string name="depot_save">Save</string>
+    <string name="depot_ok">OK</string>
+    <string name="depot_cancel">Cancel</string>
+    <string name="depot_too_many">More than you hold (%1$s)</string>
+    <plurals name="depot_shares">
+        <item quantity="one">%1$s share</item>
+        <item quantity="other">%1$s shares</item>
+    </plurals>
+    <string name="depot_avg">avg %1$s</string>
+    <string name="depot_worth">worth %1$s</string>
+    <string name="depot_realized">Realized by sales %1$s</string>
+    <string name="depot_remove_buy">Remove this buy?</string>
+    <string name="depot_remove_sale">Remove this sale?</string>
+    <string name="depot_bare">Add your buy to see gain and loss</string>
+    <string name="depot_empty">Enter what you bought and at which price: Tape shows what it is worth, today and since you bought.</string>
+    <string name="depot_invite">Enter your buys to see what your portfolio is worth</string>
+    <string name="depot_waiting">Waiting for prices</string>
+    <string name="depot_currency">Amounts in</string>
+
+    <!-- leverage on a stock's page -->
+    <string name="lever_title">With leverage</string>
+    <string name="lever_today">today</string>
+    <string name="lever_wipeout">worthless after −%1$d\u202F%%</string>
+    <string name="lever_note">Ignores fees, financing and the knock-out barrier.</string>
+</resources>

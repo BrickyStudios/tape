@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="depot_title">Depot</string>
+    <string name="depot_value">Depotwert</string>
+    <string name="depot_position">Deine Position</string>
+    <string name="depot_add_buy">Kauf eintragen</string>
+    <string name="depot_add_sale">Verkauf eintragen</string>
+    <string name="depot_buy">Kauf</string>
+    <string name="depot_sell">Verkauf</string>
+    <string name="depot_shares_label">Stückzahl</string>
+    <string name="depot_price_label">Kurs pro Aktie</string>
+    <string name="depot_date">Datum</string>
+    <string name="depot_today">Heute</string>
+    <string name="depot_total">Gesamt</string>
+    <string name="depot_gain">Gewinn/Verlust</string>
+    <string name="depot_save">Speichern</string>
+    <string name="depot_ok">OK</string>
+    <string name="depot_cancel">Abbrechen</string>
+    <string name="depot_too_many">Mehr als im Depot (%1$s)</string>
+    <plurals name="depot_shares">
+        <item quantity="one">%1$s Stück</item>
+        <item quantity="other">%1$s Stück</item>
+    </plurals>
+    <string name="depot_avg">Einstand %1$s</string>
+    <string name="depot_worth">Wert %1$s</string>
+    <string name="depot_realized">Durch Verkäufe realisiert %1$s</string>
+    <string name="depot_remove_buy">Diesen Kauf löschen?</string>
+    <string name="depot_remove_sale">Diesen Verkauf löschen?</string>
+    <string name="depot_bare">Kauf eintragen, dann siehst du Gewinn und Verlust</string>
+    <string name="depot_empty">Trag ein, was du zu welchem Kurs gekauft hast: Tape zeigt, was es wert ist, heute und seit dem Kauf.</string>
+    <string name="depot_invite">Trag deine Käufe ein, dann siehst du hier deinen Depotwert</string>
+    <string name="depot_waiting">Warte auf Kurse</string>
+    <string name="depot_currency">Beträge in</string>
+
+    <string name="lever_title">Mit Hebel</string>
+    <string name="lever_today">heute</string>
+    <string name="lever_wipeout">wertlos nach −%1$d\u202F%%</string>
+    <string name="lever_note">Ohne Gebühren, Finanzierungskosten und Knock-out-Schwelle gerechnet.</string>
+</resources>

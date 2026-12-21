@@ -224,7 +224,8 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>, page: Mutab
     // Wire's quotes keep the official close for the alerts. The minute: the session opening ends it.
     val live = remember(quotes, ext, twins, market, dayLines, minute) {
         val eurusd = market.firstOrNull { it.symbol == Live.EURUSD }?.price
-        quotes.mapNotNull { q -> val t = twins[q.symbol]; Live.of(q, dayLines[q.symbol], ext[q.symbol], t, t?.let { dayLines[it.symbol] }, eurusd, now)?.let { q.symbol to it } }.toMap()
+        // market carries the Hot stocks too: their pre-market price is the news on the Zocken page (German listings are looked up for yours only)
+        (quotes + market).distinctBy { it.symbol }.mapNotNull { q -> val t = twins[q.symbol]; Live.of(q, dayLines[q.symbol], ext[q.symbol], t, t?.let { dayLines[it.symbol] }, eurusd, now)?.let { q.symbol to it } }.toMap()
     }
     val points = remember(dayLines, live) { dayLines + live.mapNotNull { (s, l) -> l.line?.let { s to it } } }
     val byQuote = remember(quotes, market, live) { (quotes + market).associateBy { it.symbol } + live.mapValues { it.value.quote } }

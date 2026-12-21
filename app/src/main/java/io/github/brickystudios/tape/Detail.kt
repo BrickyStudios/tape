@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -112,11 +108,8 @@ fun Detail(
     fun keep(v: List<Lot>) { store.lots = v; Wire.lots.value = v }
 
     Glassed(Modifier.fillMaxSize(), chrome = {
-        Row(Modifier.padding(start = 12.dp, top = 8.dp).glass().padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = Text1) }
-            // market rows by their name ("DAX"), not Yahoo's code ("^GDAXI")
-            Text(row?.let { stringResource(it.first) } ?: symbol, fontSize = 16.sp, fontFamily = if (row == null) FontFamily.Monospace else FontFamily.Default, color = Text1)
-        }
+        // market rows by their name ("DAX"), not Yahoo's code ("^GDAXI")
+        BackCapsule(row?.let { stringResource(it.first) } ?: symbol, mono = row == null, onBack = onBack)
     }) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 72.dp, bottom = 32.dp)) {
             item {

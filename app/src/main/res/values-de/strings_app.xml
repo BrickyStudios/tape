@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_home">Start</string>
+    <string name="tab_news">News</string>
+    <string name="all_markets">Alle Märkte ›</string>
+    <string name="all_news">Alle News ›</string>
+    <string name="all_dates">Alle Termine ›</string>
+    <string name="customize_home_link">Startseite anpassen ›</string>
+</resources>

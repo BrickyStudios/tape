@@ -27,7 +27,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
@@ -376,6 +380,15 @@ fun Glassed(modifier: Modifier = Modifier, chrome: @Composable BoxScope.() -> Un
     Box(modifier) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop), content = content)
         CompositionLocalProvider(LocalBackdrop provides backdrop) { chrome() }
+    }
+}
+
+/** The glass capsule over a deeper page: back, then the page's name ([mono] for a stock's symbol). */
+@Composable
+fun BackCapsule(title: String, mono: Boolean = false, onBack: () -> Unit) {
+    Row(Modifier.padding(start = 12.dp, top = 8.dp).glass().padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = Text1) }
+        Text(title, fontSize = 16.sp, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default, color = Text1, maxLines = 1)
     }
 }
 

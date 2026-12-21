@@ -120,10 +120,7 @@ private fun FilterRow(chosen: NewsFilter, voicesOn: Boolean, onFilter: (NewsFilt
     }
 }
 
-/**
- * "Talked about most today: NVDA 4 · TSLA 2", the symbols in mono, each opens its stock, the counts muted.
- * The same look as MainActivity's TalkRow, which can go once the Voices sections move here.
- */
+/** "Talked about most today: NVDA 4 · TSLA 2", the symbols in mono, each opens its stock, the counts muted. */
 @Composable
 fun TalkChips(talk: List<Pair<String, Int>>, onOpen: (String) -> Unit) {
     Column(Modifier.padding(bottom = 8.dp)) {
@@ -142,10 +139,10 @@ fun TalkChips(talk: List<Pair<String, Int>>, onOpen: (String) -> Unit) {
 
 /**
  * A chip as in the voices row: 8 dp corners, 40 dp to see, 48 dp to touch. [on] null: a button on `Raised`.
- * true / false: a filter, chosen on `Raised`, not chosen only outlined.
+ * true / false: a filter, chosen on `Raised`, not chosen only outlined. News and Hot use it for their filters and symbols.
  */
 @Composable
-private fun Chip(on: Boolean?, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+fun Chip(on: Boolean?, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     Row(
         Modifier.minimumInteractiveComponentSize().heightIn(min = 40.dp).clip(shape)

@@ -81,7 +81,7 @@ fun todayLine(ctx: Context, releases: List<Indicator>, earnings: List<Earning>, 
     return parts.takeIf { it.isNotEmpty() }?.joinToString("  ·  ")
 }
 
-// ---- Termine tab ----
+// ---- Dates page ----
 
 /** The week as r/wallstreetbets and r/mauerstrassenwetten post it: per day the releases, then your earnings, then the most watched ones. */
 fun LazyListScope.agendaItems(releases: List<Indicator>, earnings: List<Earning>, favorites: List<Favorite>, quotes: Map<String, Quote>, now: Long, onOpen: (String) -> Unit) {
@@ -91,22 +91,62 @@ fun LazyListScope.agendaItems(releases: List<Indicator>, earnings: List<Earning>
     // yesterday only for its results: a report after yesterday's close is what today's prices answer
     for (d in -1L..6L) {
         val from = Agenda.dayStart(now, zone, d)
-        val to = Agenda.dayStart(now, zone, d + 1)
-        val rows = if (d < 0) emptyList() else Agenda.rows(releases.filter { it.time in from until to })
-        val day = earnings.filter { it.time in from until to && (d >= 0 || it.actual != null) }
-        val yours = day.filter { it.symbol in mine }
-        val watched = day.filter { it.symbol !in mine }.sortedByDescending { it.rank }.take(5)
-        if (rows.isEmpty() && day.isEmpty()) continue
+        val entries = dayEntries(releases, earnings, mine, from, Agenda.dayStart(now, zone, d + 1), yesterday = d < 0)
+        if (entries.isEmpty()) continue
         item(key = "day:$d") { DayHeader(from, d, first = !any) }
-        // by the clock, your stocks first among reports at the same time
-        val entries = rows.map { Triple(it[0].time, 0, it as Any) } + yours.map { Triple(it.time, 1, it as Any) } + watched.map { Triple(it.time, 2, it as Any) }
-        items(entries.sortedWith(compareBy({ it.first }, { it.second })), key = { (t, kind, v) -> "$kind:$t:" + ((v as? Earning)?.symbol ?: (v as List<*>).size) }) { (_, kind, v) ->
-            if (v is Earning) EarningRow(v, yours = kind == 1, quotes[v.symbol]) { onOpen(v.symbol) } else @Suppress("UNCHECKED_CAST") ReleaseRow(v as List<Indicator>, now)
-        }
+        items(entries, key = ::entryKey) { EntryRow(it, quotes, now, day = false, onOpen) }
         any = true
     }
     if (!any) item { Text(stringResource(R.string.agenda_empty), style = MetaStyle, modifier = Modifier.padding(vertical = 12.dp)) }
     item { Text(stringResource(R.string.agenda_note), style = MetaStyle.copy(color = Text3), modifier = Modifier.padding(top = 24.dp)) }
+}
+
+/** Home's Dates block: today in one line ([todayLine]), then the next [n] dates after today, each with its weekday. */
+fun LazyListScope.agendaNext(releases: List<Indicator>, earnings: List<Earning>, favorites: List<Favorite>, quotes: Map<String, Quote>, now: Long, n: Int, onOpen: (String) -> Unit) {
+    val zone = ZoneId.systemDefault()
+    val mine = favorites.mapTo(HashSet()) { it.symbol }
+    fun day(d: Long) = dayEntries(releases, earnings, mine, Agenda.dayStart(now, zone, d), Agenda.dayStart(now, zone, d + 1), yesterday = false)
+    // releases and your reports before the most watched others, which fill up; then back in time order
+    val next = (1L..6L).flatMap { day(it) }.sortedBy { it.second == 2 }.take(n).sortedBy { it.first }
+    if (day(0).isNotEmpty()) item(key = "an:today") {
+        todayLine(LocalContext.current, releases, earnings, favorites, now)?.let { line ->
+            Text(stringResource(R.string.today) + ":  " + line, Modifier.padding(vertical = 12.dp), style = HeadlineStyle, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            HorizontalDivider(color = Hairline)
+        }
+    } else if (next.isEmpty()) item(key = "an:empty") { Text(stringResource(R.string.agenda_empty), style = MetaStyle, modifier = Modifier.padding(vertical = 12.dp)) }
+    items(next, key = { "an:" + entryKey(it) }) { EntryRow(it, quotes, now, day = true, onOpen) }
+}
+
+/** One day's dates by the clock: the releases, your reports, the 5 most watched others; your stocks first at the same time. Yesterday: only reports with a result. */
+private fun dayEntries(releases: List<Indicator>, earnings: List<Earning>, mine: Set<String>, from: Long, to: Long, yesterday: Boolean): List<Triple<Long, Int, Any>> {
+    val rows = if (yesterday) emptyList() else Agenda.rows(releases.filter { it.time in from until to })
+    val day = earnings.filter { it.time in from until to && (!yesterday || it.actual != null) }
+    val yours = day.filter { it.symbol in mine }
+    val watched = day.filter { it.symbol !in mine }.sortedByDescending { it.rank }.take(5)
+    val entries = rows.map { Triple(it[0].time, 0, it as Any) } + yours.map { Triple(it.time, 1, it as Any) } + watched.map { Triple(it.time, 2, it as Any) }
+    return entries.sortedWith(compareBy({ it.first }, { it.second }))
+}
+
+private fun entryKey(e: Triple<Long, Int, Any>) = "${e.second}:${e.first}:" + ((e.third as? Earning)?.symbol ?: (e.third as List<*>).size)
+
+/** A release row or a report row; [day]: the weekday over the clock, for rows that are not under a day header. */
+@Composable
+private fun EntryRow(e: Triple<Long, Int, Any>, quotes: Map<String, Quote>, now: Long, day: Boolean, onOpen: (String) -> Unit) {
+    val v = e.third
+    if (v is Earning) EarningRow(v, yours = e.second == 1, quotes[v.symbol], day) { onOpen(v.symbol) } else @Suppress("UNCHECKED_CAST") ReleaseRow(v as List<Indicator>, now, day)
+}
+
+/** "Wed" over "14:30" when [day], else the clock alone. */
+private fun clockText(ctx: Context, time: Long, day: Boolean, timed: Boolean = true): String {
+    // a date without a time comes as midnight UTC: read in America's time it would be the day before
+    val weekday = SimpleDateFormat("EEE", Locale.getDefault()).apply { if (!timed) timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(Date(time))
+    val clock = android.text.format.DateFormat.getTimeFormat(ctx).format(Date(time))
+    return when {
+        timed && day -> "$weekday\n$clock"
+        timed -> clock
+        day -> weekday
+        else -> "—"
+    }
 }
 
 /** "Today  ·  Mon 21.12.", "Yesterday  ·  …" or the date alone, over one day's rows of the dates or the news. */
@@ -124,13 +164,13 @@ fun DayHeader(day: Long, offset: Long, first: Boolean) {
 
 /** Clock column like the headlines; amber in the hour before a release, grey once it is out. */
 @Composable
-private fun ReleaseRow(row: List<Indicator>, now: Long) {
+private fun ReleaseRow(row: List<Indicator>, now: Long, day: Boolean) {
     val ctx = LocalContext.current
     val r = row[0]
     val forecast = if (row.size == 1 && r.forecast.isNotEmpty()) stringResource(R.string.agenda_forecast, calendarNumber(r.forecast), calendarNumber(r.previous.ifEmpty { "—" })) else null
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(
-            android.text.format.DateFormat.getTimeFormat(ctx).format(Date(r.time)), Modifier.width(72.dp), style = ClockStyle, maxLines = 1,
+            clockText(ctx, r.time, day), Modifier.width(72.dp), style = ClockStyle, maxLines = 2,
             color = if (r.time - now in 0..HOUR) Amber else Text3,
         )
         Column(Modifier.weight(1f)) {
@@ -142,13 +182,13 @@ private fun ReleaseRow(row: List<Indicator>, now: Long) {
     HorizontalDivider(color = Hairline)
 }
 
-/** One report: your stocks in full white with "Watchlist", the most watched ones in grey. Tapping opens the chart. */
+/** One report: your stocks in full white with "My stocks", the most watched ones in grey. Tapping opens the chart. */
 /**
  * A report: before it, when and what is expected; after it, whether the company beat, met or missed the estimate and how the
  * stock has moved since, on the right like a price row. Your stocks move with today's price, the others with the last check.
  */
 @Composable
-private fun EarningRow(e: Earning, yours: Boolean, quote: Quote?, onClick: () -> Unit) {
+private fun EarningRow(e: Earning, yours: Boolean, quote: Quote?, day: Boolean, onClick: () -> Unit) {
     val ctx = LocalContext.current
     val slot = slotText(ctx, e)
     val num = NumberFormat.getNumberInstance().apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }
@@ -158,10 +198,7 @@ private fun EarningRow(e: Earning, yours: Boolean, quote: Quote?, onClick: () ->
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp)) {
         // a date without a time comes as midnight UTC; any other time is when the report came out
         val timed = slot != null || e.time % (24 * HOUR) != 0L
-        Text(
-            if (timed) android.text.format.DateFormat.getTimeFormat(ctx).format(Date(e.time)) else "—",
-            Modifier.width(72.dp), style = ClockStyle, color = Text3, maxLines = 1,
-        )
+        Text(clockText(ctx, e.time, day, timed), Modifier.width(72.dp), style = ClockStyle, color = Text3, maxLines = 2)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(e.symbol, fontSize = 16.sp, fontFamily = FontFamily.Monospace, color = if (yours) Text1 else Text2)
@@ -187,7 +224,7 @@ private fun EarningRow(e: Earning, yours: Boolean, quote: Quote?, onClick: () ->
                 )
             } else {
                 Text(
-                    listOfNotNull(if (yours) stringResource(R.string.tab_watchlist) else null, slot ?: stringResource(R.string.slot_open), eps).joinToString("  ·  "),
+                    listOfNotNull(if (yours) stringResource(R.string.block_stocks) else null, slot ?: stringResource(R.string.slot_open), eps).joinToString("  ·  "),
                     style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

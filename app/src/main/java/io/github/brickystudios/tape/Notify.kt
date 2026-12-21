@@ -38,6 +38,9 @@ object Notify {
     private const val BRIEF_ID = 3
     const val EXTRA_TAB = "tab"
     const val EXTRA_SYMBOL = "symbol"
+    /** A deeper page over the tab: [PAGE_MARKET] for the morning overview. */
+    const val EXTRA_PAGE = "page"
+    const val PAGE_MARKET = "market"
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -48,7 +51,7 @@ object Notify {
         nm.createNotificationChannel(NotificationChannel(BRIEF, ctx.getString(R.string.channel_brief), NotificationManager.IMPORTANCE_LOW))
     }
 
-    /** The morning overview, silent: how Europe opened, where the US futures stand, how Asia closed. Opens the Market tab. */
+    /** The morning overview, silent: how Europe opened, where the US futures stand, how Asia closed. Opens the Market page. */
     @SuppressLint("MissingPermission")
     fun brief(ctx: Context, market: List<Quote>, now: Long, releases: List<Indicator>, earnings: List<Earning>, favorites: List<Favorite>) {
         val nm = NotificationManagerCompat.from(ctx)
@@ -63,7 +66,7 @@ object Notify {
             (todayLine(ctx, releases, earnings, favorites, now)?.let { "\n" + ctx.getString(R.string.today) + ":  " + it } ?: "")
         nm.notify(
             BRIEF_ID,
-            base(ctx, BRIEF, now, app(ctx, 1), BRIEF_ID, quiet = true)
+            base(ctx, BRIEF, now, app(ctx, HOME).putExtra(EXTRA_PAGE, PAGE_MARKET), BRIEF_ID, quiet = true)
                 .setContentTitle(ctx.getString(R.string.brief_title))
                 .setContentText(row(listOf("^GDAXI", "ES=F", "^N225")))
                 .setStyle(NotificationCompat.BigTextStyle().bigText(all))
@@ -73,7 +76,7 @@ object Notify {
 
     /**
      * Everything that rings after one check, each headline once (see [Alerts.decide]).
-     * Prices and stock events open the Watchlist or the article, market news the Wire. [quiet]: night, no sound.
+     * Prices and stock events open the stock's page, market news the News tab. [quiet]: night, no sound.
      */
     @SuppressLint("MissingPermission") // areNotificationsEnabled is false without POST_NOTIFICATIONS
     fun alerts(ctx: Context, events: List<Pair<Item, Kind>>, market: List<Pair<Item, String>>, moves: List<Pair<Quote, Int>>, quiet: Boolean) {
@@ -103,7 +106,7 @@ object Notify {
             market.forEach { lines.addLine(it.first.title) }
             nm.notify(
                 MARKET_ID,
-                base(ctx, MARKET, market[0].first.time, app(ctx, 1), MARKET_ID, quiet)
+                base(ctx, MARKET, market[0].first.time, app(ctx, NEWS), MARKET_ID, quiet)
                     .setContentTitle(market[0].first.title)
                     .setContentText(market.joinToString("  ·  ") { it.second })
                     .setStyle(lines)
@@ -135,7 +138,7 @@ object Notify {
         latest.forEach { lines.addLine(time.format(Date(it.time)) + "  " + it.title) }
         nm.notify(
             WIRE_ID,
-            base(ctx, WIRE, latest[0].time, app(ctx, 1), WIRE_ID, quiet = false)
+            base(ctx, WIRE, latest[0].time, app(ctx, NEWS), WIRE_ID, quiet = false)
                 .setContentTitle(latest[0].title)
                 .setContentText(latest[0].source)
                 .setStyle(lines)
@@ -157,7 +160,7 @@ object Notify {
     }
 
     /** Opens the stock's detail page: price, chart, the assessment and this headline on top of its news. */
-    private fun detail(ctx: Context, symbol: String) = app(ctx, 0).putExtra(EXTRA_SYMBOL, symbol)
+    private fun detail(ctx: Context, symbol: String) = app(ctx, HOME).putExtra(EXTRA_SYMBOL, symbol)
 
     private fun app(ctx: Context, tab: Int) =
         Intent(ctx, MainActivity::class.java).putExtra(EXTRA_TAB, tab).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)

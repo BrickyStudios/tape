@@ -10,15 +10,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -53,8 +50,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.net.URL
 
+/** Setup, a deeper page from Home's gear: [refreshing] / [onRefresh] for the pull, [onBack] closes it, [onSearch] opens search. */
 @Composable
-fun Setup(now: Long, favorites: List<Favorite>, onFavorites: (List<Favorite>) -> Unit, onSearch: () -> Unit) {
+fun Setup(now: Long, favorites: List<Favorite>, onFavorites: (List<Favorite>) -> Unit, refreshing: Boolean, onRefresh: () -> Unit, onBack: () -> Unit, onSearch: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { Store(ctx) }
@@ -119,10 +117,8 @@ fun Setup(now: Long, favorites: List<Favorite>, onFavorites: (List<Favorite>) ->
     val status = remember(now) { store.status }
     val unrestricted = remember(now) { ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BAR_ROOM)) {
-        item { Title(stringResource(R.string.tab_setup), stringResource(R.string.setup_sub), clock = false) }
-
-        item { Section(R.string.section_stocks) }
+    Deeper(stringResource(R.string.tab_setup), onBack, refreshing, onRefresh) {
+        item { Section(R.string.section_stocks, first = true) }
         // adding happens in search (the glass button beside the tabs); here the list to tidy up
         item {
             Text(
@@ -271,9 +267,9 @@ fun Setup(now: Long, favorites: List<Favorite>, onFavorites: (List<Favorite>) ->
         item { Note(stringResource(R.string.delivery_note)) }
 
         item { Section(R.string.section_sources) }
-        // one line per feed plus Yahoo news, Seeking Alpha, Google News and prices; a failing source shows its error here
+        // one line per feed plus Yahoo news, Seeking Alpha, Google News, prices and Hot's sources; a failing source shows its error here
         val names = feeds.filter { it.on }.map { it.name } + (if (german) News.GERMAN_FEEDS.map { it.name } else emptyList()) +
-            listOfNotNull(Wire.YOUTUBE.takeIf { youtubeOn }, Wire.X.takeIf { xOn }) + listOf("Yahoo Finance news", News.SEEKING_ALPHA, "Google News", Wire.PRICES)
+            listOfNotNull(Wire.YOUTUBE.takeIf { youtubeOn }, Wire.X.takeIf { xOn }) + listOf("Yahoo Finance news", News.SEEKING_ALPHA, "Google News", Wire.PRICES, Wire.APEWISDOM, Wire.MOVERS, Wire.PODCASTS)
         items(names.filter { it in status }, key = { "status:" + it }) { name ->
             val c = status.getValue(name)
             val time = clock(ctx, c.time, now)
@@ -303,9 +299,6 @@ fun Setup(now: Long, favorites: List<Favorite>, onFavorites: (List<Favorite>) ->
 }
 
 private fun go(ctx: Context, intent: Intent) = runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-
-@Composable
-private fun Section(label: Int) = Text(stringResource(label), style = SectionStyle, modifier = Modifier.padding(top = 32.dp, bottom = 8.dp))
 
 @Composable
 private fun Note(text: String) = Text(text, style = MetaStyle, modifier = Modifier.padding(vertical = 12.dp))

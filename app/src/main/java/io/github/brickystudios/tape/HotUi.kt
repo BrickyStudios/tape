@@ -1,10 +1,8 @@
 package io.github.brickystudios.tape
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,16 +25,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -102,16 +98,16 @@ fun LazyListScope.hotItems(hot: HotView, now: Long, onOpen: (String) -> Unit) {
     items(hot.shown, key = { "hot:s:" + it.symbol }) { b -> HotRow(b, hot.prices[b.symbol]) { onOpen(b.symbol) } }
     val latest = hot.episodes.groupBy { it.show }.values.map { eps -> eps.maxBy { it.time } }.sortedByDescending { it.time }
     if (latest.isNotEmpty()) {
-        item(key = "hot:podcasts") { HotSection(R.string.hot_podcasts) }
+        item(key = "hot:podcasts") { Section(R.string.hot_podcasts) }
         items(latest, key = { "hot:ep:" + it.link }) { EpisodeRow(it, now, onOpen) }
     }
     if (hot.mentions.isNotEmpty()) {
-        item(key = "hot:reddit") { HotSection(R.string.section_reddit) }
+        item(key = "hot:reddit") { Section(R.string.section_reddit) }
         item(key = "hot:reddit-note") { Text(stringResource(R.string.reddit_note), style = MetaStyle.copy(color = Text3), modifier = Modifier.padding(bottom = 8.dp)) }
         items(hot.mentions.take(5), key = { "hot:rd:" + it.symbol }) { m -> MentionRow(m, hot.prices[m.symbol]) { onOpen(m.symbol) } }
     }
     if (hot.posts.isNotEmpty()) {
-        item(key = "hot:posts") { HotSection(R.string.section_posts) }
+        item(key = "hot:posts") { Section(R.string.section_posts) }
         items(Reddit.top(hot.posts, "wallstreetbets") + Reddit.top(hot.posts, "mauerstrassenwetten"), key = { "hot:rp:" + it.id }) { PostRow(it, now) }
     }
 }
@@ -120,26 +116,19 @@ fun LazyListScope.hotItems(hot: HotView, now: Long, onOpen: (String) -> Unit) {
 fun LazyListScope.hotBlock(hot: HotView, onOpen: (String) -> Unit, onMore: () -> Unit) {
     if (hot.all.isEmpty()) item(key = "hotb:empty") { Text(stringResource(R.string.hot_empty), style = MetaStyle, modifier = Modifier.padding(vertical = 12.dp)) }
     items(hot.all.take(3), key = { "hotb:" + it.symbol }) { b -> HotRow(b, hot.prices[b.symbol]) { onOpen(b.symbol) } }
-    item(key = "hotb:more") {
-        Text(stringResource(R.string.hot_more), Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onMore).padding(vertical = 14.dp), fontSize = 14.sp, color = Text2)
-    }
+    item(key = "hotb:more") { MoreRow(R.string.hot_more, onClick = onMore) }
 }
 
-@Composable
-private fun HotSection(label: Int) = Text(stringResource(label), style = SectionStyle, modifier = Modifier.padding(top = 32.dp, bottom = 8.dp))
-
-/** All · Reddit · Podcasts · Movers, drawn like the chart's range buttons: the chosen one on Raised. */
+/** All · Reddit · Podcasts · Movers: single choice, the same chips as over the news. */
 @Composable
 private fun Filters(on: HotFilter, onChoose: (HotFilter) -> Unit) {
     val labels = listOf(HotFilter.ALL to R.string.hot_filter_all, HotFilter.REDDIT to R.string.hot_filter_reddit, HotFilter.PODCASTS to R.string.hot_filter_podcasts, HotFilter.MOVERS to R.string.hot_filter_movers)
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.forEach { (f, label) ->
             val chosen = f == on
-            Box(
-                Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).background(if (chosen) Raised else Ink).semantics { selected = chosen }
-                    .clickable(role = Role.Tab) { onChoose(f) }.padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(stringResource(label), fontSize = 14.sp, color = if (chosen) Text1 else Text2) }
+            Chip(chosen, { onChoose(f) }) {
+                Text(stringResource(label), fontSize = 14.sp, fontWeight = if (chosen) FontWeight.Medium else FontWeight.Normal, color = if (chosen) Text1 else Text2, maxLines = 1)
+            }
         }
     }
 }
@@ -204,14 +193,7 @@ private fun EpisodeRow(e: Episode, now: Long, onOpen: (String) -> Unit) {
             Text(e.show + "  ·  " + clock(ctx, e.time, now), style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (e.symbols.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            e.symbols.forEach { s ->
-                // 40 dp to see, like the talk chips; 48 dp to touch
-                Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { onOpen(s) }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.height(40.dp).clip(RoundedCornerShape(8.dp)).background(Raised).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(s, fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = Text1, maxLines = 1)
-                    }
-                }
-            }
+            e.symbols.forEach { s -> Chip(null, { onOpen(s) }) { Text(s, fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = Text1, maxLines = 1) } }
         }
     }
     HorizontalDivider(color = Hairline)

@@ -120,9 +120,9 @@ object Wire {
         val perStock = if (stocks) favorites.flatMap { f -> listOfNotNull(async { stockNews(f) }, if ('.' in f.symbol) null else async { seekingAlpha(f) }) } else emptyList()
         // one price request for your stocks (and the market rows), the small day lines every 5 minutes with the stock news
         // the 5 most named on Reddit get prices too, like the MSW Daily App shows them with their move
-        val buzz = store.mentions.take(5).map { it.symbol }
-        val symbols = (favorites.map { it.symbol } + MARKET + buzz + Portfolio.fxSymbols(store.quotes.map { it.currency } + store.lots.map { it.currency }, store.home)).distinct()
         val withMarket = stocks || foreground
+        val buzz = (store.mentions.take(5).map { it.symbol } + if (withMarket) hotSymbols(store, favorites, now) else emptyList()).distinct()
+        val symbols = (favorites.map { it.symbol } + MARKET + buzz + Portfolio.fxSymbols(store.quotes.map { it.currency } + store.lots.map { it.currency }, store.home)).distinct()
         val slow = slowSources(store, favorites, now, stocksNow)
         val prices = async { runCatching { (if (withMarket) symbols else favorites.map { it.symbol }).chunked(20).flatMap { c -> News.parseSpark(get(News.sparkUrl(c))) } } }
         val lines = if (stocks) async { runCatching { symbols.chunked(20).map { c -> get(Market.pointsUrl(c)) } } } else null
@@ -195,6 +195,19 @@ object Wire {
         // last: a slow archive must not hold back prices and alerts; if the 30 s run out, the slow ones simply try again later
         if (slow.isNotEmpty()) store.status = store.status + slow.mapValues { (_, job) -> job.await().let { (ok, error) -> Check(now, if (ok) null else error) } }
         spoken
+    }
+
+    /**
+     * The Hot list's stocks from what earlier checks saved, ranked as the Hot tab ranks them, so its rows get a price and a day line
+     * (a mover brings its own price, a podcast or Reddit name none). About one more request of 20 while the app is on screen.
+     */
+    private fun hotSymbols(store: Store, favorites: List<Favorite>, now: Long): List<String> {
+        val voices = if (store.youtubeOn || store.xOn) store.voiceItems else emptyList()
+        val posts = if (store.redditPosts) store.posts else emptyList()
+        return Hot.rank(
+            store.mentions, store.movers, store.episodes, voices, posts, store.earnings, (store.quotes + store.market).associateBy { it.symbol },
+            now, ZoneId.systemDefault(), favorites,
+        ).map { it.symbol }
     }
 
     const val CALENDAR = "ForexFactory calendar"

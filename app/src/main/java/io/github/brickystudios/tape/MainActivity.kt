@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,17 +27,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -46,7 +44,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,10 +70,10 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,15 +92,22 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val WATCHLIST = 0
-private const val MARKET_TAB = 1
-private const val AGENDA = 2
-private const val SETUP = 3
+// the tabs; Notify opens them by these numbers
+const val HOME = 0
+const val PORTFOLIO = 1
+const val NEWS = 2
+const val HOT = 3
+
+// the deeper pages over the tabs (the Market page is Notify.PAGE_MARKET, a push opens it)
+private const val DATES_PAGE = "dates"
+private const val SETUP_PAGE = "setup"
+private const val CUSTOMIZE_PAGE = "customize"
 
 class MainActivity : ComponentActivity() {
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    private val tab = mutableIntStateOf(WATCHLIST)
+    private val tab = mutableIntStateOf(HOME)
     private val opened = mutableStateOf<String?>(null)
+    private val page = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,7 +123,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Raised, primary = Amber, onPrimary = Ink), typography = AppType) {
                 Box(Modifier.fillMaxSize().background(Ink).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                     // phones fill the width; tablets keep a readable column
-                    Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) { App(tab, opened) }
+                    Box(Modifier.widthIn(max = 600.dp).fillMaxSize()) { App(tab, opened, page) }
                 }
             }
         }
@@ -130,16 +134,19 @@ class MainActivity : ComponentActivity() {
         follow(intent)
     }
 
-    /** A push says where to go: a stock's detail page, or a tab. */
+    /** A push says where to go: a tab, a deeper page over it (the morning overview: Market), or a stock's page. */
     private fun follow(intent: Intent) {
-        if (intent.hasExtra(Notify.EXTRA_TAB)) tab.intValue = intent.getIntExtra(Notify.EXTRA_TAB, WATCHLIST)
+        if (intent.hasExtra(Notify.EXTRA_TAB)) {
+            tab.intValue = intent.getIntExtra(Notify.EXTRA_TAB, HOME)
+            page.value = intent.getStringExtra(Notify.EXTRA_PAGE)
+        }
         intent.getStringExtra(Notify.EXTRA_SYMBOL)?.let { opened.value = it }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun App(tab: MutableIntState, opened: MutableState<String?>) {
+private fun App(tab: MutableIntState, opened: MutableState<String?>, page: MutableState<String?>) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val items by Wire.items.collectAsStateWithLifecycle()
@@ -152,7 +159,6 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>) {
     val releases by Wire.releases.collectAsStateWithLifecycle()
     val earnings by Wire.earnings.collectAsStateWithLifecycle()
     val mentions by Wire.mentions.collectAsStateWithLifecycle()
-    val posts by Wire.posts.collectAsStateWithLifecycle()
     val cot by Wire.cot.collectAsStateWithLifecycle()
     val levels by Wire.levels.collectAsStateWithLifecycle()
     val voiceItems by Wire.voices.collectAsStateWithLifecycle()
@@ -161,11 +167,17 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var pulled by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
+    // search opened from "+ Add a buy": the stock picked there opens with the buy sheet (trade)
+    var buying by remember { mutableStateOf(false) }
+    var trade by remember { mutableStateOf(false) }
+    var newsFilter by remember { mutableStateOf(store.newsFilter) }
+    var newsRows by remember { mutableIntStateOf(NEWS_ROWS) }
     val search = remember { SearchState() }
     val still = reducedMotion()
     val pager = rememberPagerState(initialPage = tab.intValue) { 4 }
-    val seen = remember { mutableStateListOf(store.seen(0), store.seen(1)) }
-    fun markSeen(t: Int) { if (t < 2) { val n = System.currentTimeMillis(); seen[t] = n; store.seen(t, n) } }
+    // only News counts new headlines; before 0.10.0 the Watchlist's "seen" (0) did, so its count carries over once
+    val seen = remember { mutableLongStateOf(store.seen(NEWS).takeIf { it > 0 } ?: store.seen(0)) }
+    fun markSeen(t: Int) { if (t == NEWS) { val n = System.currentTimeMillis(); seen.longValue = n; store.seen(NEWS, n) } }
 
     LifecycleResumeEffect(Unit) {
         now = System.currentTimeMillis()
@@ -187,29 +199,53 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>) {
         favorites = store.follow(f, own)
         if (adding) scope.launch { Wire.check(ctx, stocksNow = true) } // news, prices and levels for it right away
     }
+    fun openStock(symbol: String, withTrade: Boolean = false) { trade = withTrade; opened.value = symbol }
 
     // tagging 600 headlines against every stock is the heaviest work on screen: only when headlines or stocks change, never per frame
     val all = items.orEmpty()
     val watchlist = remember(all, favorites) { all.map { News.tag(it, favorites) }.filter { it.tickers.isNotEmpty() } }
     val wire = remember(all, favorites) { all.filter { it.wire }.map { News.tag(it, favorites) } }
-    val important = remember(watchlist) { watchlist.filter { Alerts.kind(it.title, it.source) != null }.take(10) }
     // videos and posts are opinions, kept apart from the news: tagged to any stock they name, shown in their own sections, never ringing
     val voicesTagged = remember(voiceItems, favorites) { voiceItems.map { it.copy(tickers = Voices.symbols(it.title, favorites)) } }
     val voicesMine = remember(voicesTagged, favorites) { favorites.mapTo(HashSet()) { it.symbol }.let { mine -> voicesTagged.filter { v -> v.tickers.any { it in mine } } } }
-    val more = remember(watchlist, important) { watchlist.filter { it !in important }.take(20) }
     val voicesOn = remember(checked) { store.youtubeOn || store.xOn }
-    val counts = remember(watchlist, wire, seen[0], seen[1]) { listOf(Alerts.newCount(watchlist, seen[0]), Alerts.newCount(wire, seen[1]), 0, 0) }
+    val words = remember(checked) { store.words }
+    // the News tab counts what its Important and My stocks chips would show new
+    val newsCount = remember(watchlist, wire, words, seen.longValue) {
+        Alerts.newCount((watchlist + wire.filter { Alerts.alertWord(it.title, words) != null }).distinctBy { it.id }, seen.longValue)
+    }
+    val counts = listOf(0, 0, newsCount, 0)
+    // the 48-hour window only needs the minute
+    val minute = now / MINUTE
+    val homeNews = remember(watchlist, wire, words, minute) { News.cluster(importantNews(watchlist, wire, words, now)).take(5) }
     val zone = remember { java.time.ZoneId.systemDefault() }
-    val redditPosts = remember(checked) { store.redditPosts }
     val byQuote = remember(quotes, market) { (quotes + market).associateBy { it.symbol } }
+    val depot = rememberDepot(favorites, byQuote)
+    val hot = rememberHot(favorites, byQuote, now)
+    // read again when a deeper page closes: Customize home writes it
+    val blocks = remember(page.value) { store.blocks.filter { it.second }.map { it.first } }
     val pricesError = remember(checked) { store.status[Wire.PRICES]?.error }
     val status = statusLine(now, checked, checking)
-    val words = remember(checked) { store.words }
     val wordTag = stringResource(R.string.alert_word_tag)
+    fun tag(i: Item) = if (i.wire) Alerts.alertWord(i.title, words)?.let { "$wordTag $it" } else null
 
-    // the page you are on: the tabs, the search over them, or one stock over both; deeper pages slide in from the right
-    val screen = opened.value?.let { "d:$it" } ?: if (searching) "search" else "tabs"
-    fun depth(s: String) = when { s.startsWith("d:") -> 2; s == "search" -> 1; else -> 0 }
+    /** A stock's row as on the old Watchlist: price, today's line, and under it a stale price, the earnings date or a signal. */
+    @Composable
+    fun StockRow(f: Favorite) {
+        val q = byQuote[f.symbol]
+        QuoteRow(
+            f.symbol, f.name, q, points[f.symbol], plain = false, mono = true, stale = stale(f.symbol, q, now), ext = ext[f.symbol],
+            hint = earningHint(Agenda.next(earnings, f.symbol, now, zone), now), signal = signalHint(levels[f.symbol], q, f.own),
+        ) { openStock(f.symbol) }
+    }
+
+    // the page you are on: the tabs, a deeper page (Market, Dates, Setup, Customize home), the search over them, or one stock over all;
+    // deeper pages slide in from the right
+    val screen = opened.value?.let { "d:$it" } ?: if (searching) "search" else page.value?.let { "p:$it" } ?: "tabs"
+    fun depth(s: String) = when { s.startsWith("d:") -> 3; s == "search" -> 2; s.startsWith("p:") -> 1; else -> 0 }
+    val closePage = { page.value = null }
+    // the tabs keep their scroll position while a deeper page, the search or a stock is shown over them
+    val tabsState = rememberSaveableStateHolder()
     AnimatedContent(
         targetState = screen,
         transitionSpec = {
@@ -230,7 +266,8 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>) {
                 Detail(
                     symbol = detail,
                     name = fav?.name ?: MARKET_NAMES[detail]?.let { stringResource(it.first) } ?: search.found.firstOrNull { it.symbol == detail }?.name
-                        ?: mentions.firstOrNull { it.symbol == detail }?.name ?: earnings.firstOrNull { it.symbol == detail }?.name.orEmpty(),
+                        ?: mentions.firstOrNull { it.symbol == detail }?.name ?: hot.all.firstOrNull { it.symbol == detail }?.name
+                        ?: earnings.firstOrNull { it.symbol == detail }?.name.orEmpty(),
                     quote = byQuote[detail],
                     ext = ext[detail],
                     earning = Agenda.next(earnings, detail, now, zone),
@@ -243,10 +280,30 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>) {
                     now = now,
                     threshold = store.threshold,
                     onFollow = ::follow,
-                ) { opened.value = null }
+                    openTrade = trade,
+                ) { opened.value = null; trade = false }
             }
-            shown == "search" -> Search(search, favorites, onOpen = { opened.value = it.symbol }) { searching = false }
-            else -> Glassed(Modifier.fillMaxSize(), chrome = {
+            shown == "search" -> Search(search, favorites, onOpen = { openStock(it.symbol, withTrade = buying) }) { searching = false; buying = false }
+            shown == "p:" + Notify.PAGE_MARKET -> Deeper(stringResource(R.string.tab_market), closePage, pulled, { refresh() }) {
+                if (pricesError != null) item { ErrorLine(pricesError) { page.value = SETUP_PAGE } }
+                // what trades now on top: Europe in the morning, the US in the afternoon, Asia at night
+                Market.order(now).forEachIndexed { i, region ->
+                    item(key = "rg:" + region) { RegionHeader(region, now, first = i == 0) }
+                    items(MARKET_GROUPS.getValue(region), key = { "mk:" + it }) { s -> MarketRow(s, byQuote[s], points[s], now) { openStock(s) } }
+                }
+                item { Section(R.string.region_other) }
+                items(MARKET_OTHER, key = { "mk:" + it }) { s -> MarketRow(s, byQuote[s], points[s], now) { openStock(s) } }
+                // what MSW built into its own app: a fear gauge; how the pros bet
+                item { Section(R.string.section_mood) }
+                item { VixRow(byQuote[VIX]) { openStock(VIX) } }
+                if (cot.isNotEmpty()) item { PositioningBlock(cot) }
+            }
+            shown == "p:$DATES_PAGE" -> Deeper(stringResource(R.string.tab_agenda), closePage, pulled, { refresh() }) {
+                agendaItems(releases, earnings, favorites, byQuote, now) { openStock(it) }
+            }
+            shown == "p:$SETUP_PAGE" -> Setup(now, favorites, onFavorites = { favorites = it }, pulled, { refresh() }, closePage) { searching = true }
+            shown == "p:$CUSTOMIZE_PAGE" -> CustomizeHome(closePage)
+            else -> tabsState.SaveableStateProvider("tabs") { Glassed(Modifier.fillMaxSize(), chrome = {
                 UpdateBanner(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp, vertical = 8.dp))
                 BottomBar(
                     pager, counts,
@@ -254,109 +311,71 @@ private fun App(tab: MutableIntState, opened: MutableState<String?>) {
                     onTab = { tab.intValue = it },
                 ) { searching = true }
             }) {
-                HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { page ->
+                HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1) { p ->
                     Box(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                        when (page) {
-                            WATCHLIST -> Page(stringResource(R.string.tab_watchlist), status, pulled, { refresh() }) {
-                                if (pricesError != null) item { ErrorLine(pricesError) { tab.intValue = SETUP } }
-                                if (favorites.isEmpty()) item { Text(stringResource(R.string.empty_watchlist), style = MetaStyle, modifier = Modifier.padding(vertical = 12.dp)) }
-                                // what you own first, then what you only watch; each row says when a rule of thumb sees a buying chance
-                                listOf(true to R.string.section_holding, false to R.string.section_watching).forEach { (own, label) ->
-                                    val group = favorites.filter { it.own == own }
-                                    if (group.isNotEmpty()) item(key = "g:$own") { Section(label, first = own || favorites.none { it.own }) }
-                                    items(group, key = { "q:" + it.symbol }) { f ->
-                                        val q = byQuote[f.symbol]
-                                        QuoteRow(
-                                            f.symbol, f.name, q, points[f.symbol], plain = false, mono = true, stale = stale(f.symbol, q, now), ext = ext[f.symbol],
-                                            hint = earningHint(Agenda.next(earnings, f.symbol, now, zone), now), signal = signalHint(levels[f.symbol], q, f.own),
-                                        ) { opened.value = f.symbol }
+                        when (p) {
+                            HOME -> Page(stringResource(R.string.tab_home), status, pulled, { refresh() }, onSetup = { page.value = SETUP_PAGE }) {
+                                if (pricesError != null) item { ErrorLine(pricesError) { page.value = SETUP_PAGE } }
+                                // the blocks in the order Customize home gave them, each under its name
+                                blocks.filter { it != Block.VOICES || voicesOn }.forEachIndexed { i, b ->
+                                    if (b != Block.PORTFOLIO) item(key = "hl:" + b.name) { Section(b.label, first = i == 0) }
+                                    when (b) {
+                                        Block.PORTFOLIO -> depotBlock(depot, first = i == 0) { tab.intValue = PORTFOLIO }
+                                        Block.STOCKS -> {
+                                            if (favorites.isEmpty()) item(key = "h:empty") { Text(stringResource(R.string.empty_watchlist), style = MetaStyle, modifier = Modifier.padding(vertical = 12.dp)) }
+                                            // what you own first, then what you only watch; each row says when a rule of thumb sees a buying chance
+                                            items(favorites.sortedByDescending { it.own }, key = { "q:" + it.symbol }) { StockRow(it) }
+                                            item(key = "h:add") { AddRow(R.string.add_stock) { searching = true } }
+                                        }
+                                        Block.MARKETS -> {
+                                            items(MARKET_GROUPS.getValue(Market.order(now).first()), key = { "mk:" + it }) { s -> MarketRow(s, byQuote[s], points[s], now) { openStock(s) } }
+                                            item(key = "h:markets") { MoreRow(R.string.all_markets) { page.value = Notify.PAGE_MARKET } }
+                                        }
+                                        Block.IMPORTANT -> {
+                                            if (homeNews.isEmpty()) item(key = "h:quiet") { Text(stringResource(R.string.news_empty_important), style = MetaStyle, modifier = Modifier.padding(vertical = 12.dp)) }
+                                            items(homeNews, key = { "i:" + it.first.id }) { (h, others) -> HeadlineRow(h, now, tag(h), others) }
+                                            item(key = "h:news") { MoreRow(R.string.all_news) { tab.intValue = NEWS } }
+                                        }
+                                        Block.HOT -> hotBlock(hot, { openStock(it) }) { tab.intValue = HOT }
+                                        Block.DATES -> {
+                                            agendaNext(releases, earnings, favorites, byQuote, now, 3) { openStock(it) }
+                                            item(key = "h:dates") { MoreRow(R.string.all_dates) { page.value = DATES_PAGE } }
+                                        }
+                                        Block.MOOD -> {
+                                            item(key = "h:vix") { VixRow(byQuote[VIX]) { openStock(VIX) } }
+                                            if (cot.isNotEmpty()) item(key = "h:cot") { PositioningBlock(cot) }
+                                        }
+                                        Block.VOICES -> {
+                                            val talk = Voices.talk(voicesTagged, now)
+                                            if (talk.isNotEmpty()) item(key = "h:talk") { TalkChips(talk) { openStock(it) } }
+                                            if (talk.isEmpty() && voicesMine.isEmpty()) item(key = "h:novoices") { Text(stringResource(R.string.news_empty_voices), style = MetaStyle, modifier = Modifier.padding(vertical = 12.dp)) }
+                                            items(voicesMine.take(3), key = { "vm:" + it.id }) { HeadlineRow(it, now) }
+                                        }
                                     }
                                 }
-                                item {
-                                    Text(
-                                        "+  " + stringResource(R.string.add_stock),
-                                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { searching = true }.padding(vertical = 16.dp),
-                                        fontSize = 16.sp, color = Amber,
-                                    )
-                                    HorizontalDivider(color = Hairline)
-                                }
-                                if (important.isNotEmpty()) {
-                                    item { Section(R.string.important_today) }
-                                    items(important, key = { "i:" + it.id }) { HeadlineRow(it, now) }
-                                }
-                                if (voicesOn && voicesMine.isNotEmpty()) {
-                                    item { Section(R.string.section_voices_mine) }
-                                    items(voicesMine.take(5), key = { "vm:" + it.id }) { HeadlineRow(it, now) }
-                                }
-                                if (more.isNotEmpty()) {
-                                    item { Section(R.string.more_news) }
-                                    items(more, key = { "m:" + it.id }) { HeadlineRow(it, now) }
-                                }
+                                item(key = "h:customize") { MoreRow(R.string.customize_home_link, Modifier.padding(top = 24.dp)) { page.value = CUSTOMIZE_PAGE } }
                             }
-                            MARKET_TAB -> Page(stringResource(R.string.tab_market), status, pulled, { refresh() }) {
-                                if (pricesError != null) item { ErrorLine(pricesError) { tab.intValue = SETUP } }
-                                // what trades now on top: Europe in the morning, the US in the afternoon, Asia at night
-                                Market.order(now).forEachIndexed { i, region ->
-                                    item(key = "rg:" + region) { RegionHeader(region, now, first = i == 0) }
-                                    items(MARKET_GROUPS.getValue(region), key = { "mk:" + it }) { s -> MarketRow(s, byQuote[s], points[s], now) { opened.value = s } }
-                                }
-                                item { Section(R.string.region_other) }
-                                items(MARKET_OTHER, key = { "mk:" + it }) { s -> MarketRow(s, byQuote[s], points[s], now) { opened.value = s } }
-                                // what MSW built into its own app: a fear gauge and the most named tickers with their move
-                                item { Section(R.string.section_mood) }
-                                item { VixRow(byQuote[VIX]) { opened.value = VIX } }
-                                if (cot.isNotEmpty()) item { PositioningBlock(cot) }
-                                if (mentions.isNotEmpty()) {
-                                    item { Section(R.string.section_reddit) }
-                                    item { Text(stringResource(R.string.reddit_note), style = MetaStyle.copy(color = Text3), modifier = Modifier.padding(bottom = 8.dp)) }
-                                    items(mentions.take(5), key = { "rd:" + it.symbol }) { m -> MentionRow(m, byQuote[m.symbol]) { opened.value = m.symbol } }
-                                }
-                                if (redditPosts && posts.isNotEmpty()) {
-                                    item { Section(R.string.section_posts) }
-                                    val top = Reddit.top(posts, "wallstreetbets") + Reddit.top(posts, "mauerstrassenwetten")
-                                    items(top, key = { "rp:" + it.id }) { PostRow(it, now) }
-                                }
-                                if (voicesOn && voicesTagged.isNotEmpty()) {
-                                    item { Section(R.string.section_voices) }
-                                    // at a glance first: which stocks they talk about today, each a way into that stock's page
-                                    val talk = Voices.talk(voicesTagged, now)
-                                    if (talk.isNotEmpty()) item { TalkRow(talk) { opened.value = it } }
-                                    items(voicesTagged.take(12), key = { "v:" + it.id }) { HeadlineRow(it, now) }
-                                }
-                                item { Section(R.string.ticker) }
-                                if (wire.isEmpty()) item { Text(stringResource(R.string.empty_news), style = MetaStyle, modifier = Modifier.padding(vertical = 12.dp)) }
-                                items(wire.take(60), key = { "w:" + it.id }) { i -> HeadlineRow(i, now, Alerts.alertWord(i.title, words)?.let { "$wordTag $it" }) }
+                            PORTFOLIO -> Page(stringResource(R.string.depot_title), status, pulled, { refresh() }) {
+                                if (pricesError != null) item { ErrorLine(pricesError) { page.value = SETUP_PAGE } }
+                                depotItems(depot, points, onOpen = { s, withTrade -> openStock(s, withTrade) }) { buying = true; searching = true }
+                                val watched = favorites.filter { !it.own }
+                                if (watched.isNotEmpty()) item(key = "g:watching") { Section(R.string.section_watching) }
+                                items(watched, key = { "q:" + it.symbol }) { StockRow(it) }
                             }
-                            AGENDA -> Page(stringResource(R.string.tab_agenda), status, pulled, { refresh() }) {
-                                agendaItems(releases, earnings, favorites, byQuote, now) { opened.value = it }
+                            NEWS -> Page(stringResource(R.string.tab_news), status, pulled, { refresh() }) {
+                                newsItems(
+                                    watchlist, wire, voicesTagged, voicesOn, now, words, newsFilter,
+                                    onFilter = { newsFilter = it; store.newsFilter = it; newsRows = NEWS_ROWS },
+                                    rows = newsRows, onMore = { newsRows += NEWS_ROWS },
+                                ) { openStock(it) }
                             }
-                            else -> Setup(now, favorites, onFavorites = { favorites = it }) { searching = true }
+                            else -> Page(stringResource(R.string.tab_hot), status, pulled, { refresh() }) { hotItems(hot, now) { openStock(it) } }
                         }
                     }
                 }
                 // content fades out before it reaches the floating tabs, so they stay readable
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.92f)))))
-            }
-        }
-    }
-}
-
-/** "Talked about today: NVDA 4 · TSLA 2": the symbols in mono, each opens its stock, the counts muted. */
-@Composable
-private fun TalkRow(talk: List<Pair<String, Int>>, onOpen: (String) -> Unit) {
-    Column(Modifier.padding(bottom = 8.dp)) {
-        Text(stringResource(R.string.voices_talk), style = MetaStyle)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            talk.forEach { (symbol, n) ->
-                Row(
-                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(8.dp)).background(Raised).clickable { onOpen(symbol) }.padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(symbol, fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = Text1)
-                    Spacer(Modifier.width(6.dp))
-                    Text(n.toString(), fontSize = 13.sp, color = Text3, style = Tnum)
-                }
-            }
+            } }
         }
     }
 }
@@ -364,22 +383,56 @@ private fun TalkRow(talk: List<Pair<String, Int>>, onOpen: (String) -> Unit) {
 /** Room under each page's last line, so it can scroll up past the floating tab bar. */
 val BAR_ROOM = 104.dp
 
-/** Page title, the market/check line, then the content; pull down to check everything now. */
+/** Page title, the market/check line, then the content; pull down to check everything now. [onSetup]: a gear beside the title (Home). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Page(title: String, status: String, refreshing: Boolean, onRefresh: () -> Unit, content: LazyListScope.() -> Unit) {
+private fun Page(title: String, status: String, refreshing: Boolean, onRefresh: () -> Unit, onSetup: (() -> Unit)? = null, content: LazyListScope.() -> Unit) {
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = BAR_ROOM)) {
-            item { Title(title, status) }
+            item {
+                Box(Modifier.fillMaxWidth()) {
+                    Title(title, status)
+                    // centred on the title's line (24 dp above it, 36 sp high), so the status line below keeps the full width
+                    if (onSetup != null) IconButton(onClick = onSetup, modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp)) { Icon(Icons.Filled.Settings, stringResource(R.string.tab_setup), tint = Text2) }
+                }
+            }
             content()
         }
     }
 }
 
+/**
+ * A deeper page (Market, Dates, Setup, Customize home) over the tabs: the glass back capsule with its name floats over the list,
+ * no second title under it; system back closes it like the capsule. [onRefresh]: pull down to check everything now; null for none.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Section(label: Int, first: Boolean = false) = Text(stringResource(label), style = SectionStyle, modifier = Modifier.padding(top = if (first) 8.dp else 32.dp, bottom = 8.dp))
+fun Deeper(title: String, onBack: () -> Unit, refreshing: Boolean = false, onRefresh: (() -> Unit)? = null, content: LazyListScope.() -> Unit) {
+    BackHandler(onBack = onBack)
+    Glassed(Modifier.fillMaxSize(), chrome = { BackCapsule(title, onBack = onBack) }) {
+        val list = @Composable {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 72.dp, bottom = 32.dp), content = content)
+        }
+        if (onRefresh == null) list() else PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) { list() }
+    }
+}
 
-/** Prices could not be fetched: say why in one line; tapping it opens Setup, where Sources shows each source. */
+@Composable
+fun Section(label: Int, first: Boolean = false) = Text(stringResource(label), style = SectionStyle, modifier = Modifier.padding(top = if (first) 8.dp else 32.dp, bottom = 8.dp))
+
+/** "All markets ›": a quiet link at the end of a Home block to the page with all of it; 48 dp to touch. */
+@Composable
+fun MoreRow(label: Int, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    Text(stringResource(label), modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 14.dp), fontSize = 14.sp, color = Text2)
+
+/** "+  Find a stock": the primary action of a list, in amber. */
+@Composable
+private fun AddRow(label: Int, onClick: () -> Unit) {
+    Text("+  " + stringResource(label), Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 16.dp), fontSize = 16.sp, color = Amber)
+    HorizontalDivider(color = Hairline)
+}
+
+/** Prices could not be fetched: say why in one line; tapping it opens the Setup page, where Sources shows each source. */
 @Composable
 private fun ErrorLine(error: String, onClick: () -> Unit) {
     Text(
@@ -426,7 +479,7 @@ private fun BottomBar(pager: PagerState, counts: List<Int>, modifier: Modifier, 
             val quarter = maxWidth / 4
             Box(Modifier.offset { IntOffset((quarter * (pager.currentPage + pager.currentPageOffsetFraction)).roundToPx(), 0) }.width(quarter).fillMaxHeight().padding(4.dp).background(Text1.copy(alpha = 0.10f), Pill))
             Row(Modifier.fillMaxSize()) {
-                listOf(R.string.tab_watchlist, R.string.tab_market, R.string.tab_agenda, R.string.tab_setup).forEachIndexed { i, label ->
+                listOf(R.string.tab_home, R.string.depot_title, R.string.tab_news, R.string.tab_hot).forEachIndexed { i, label ->
                     val on = current == i
                     val count = if (on) 0 else counts.getOrElse(i) { 0 }
                     Box(

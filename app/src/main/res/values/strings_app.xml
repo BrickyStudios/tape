@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- the tabs and Home's links to the deeper pages -->
+    <string name="tab_home">Home</string>
+    <string name="tab_news">News</string>
+    <string name="all_markets">All markets ›</string>
+    <string name="all_news">All news ›</string>
+    <string name="all_dates">All dates ›</string>
+    <string name="customize_home_link">Customize home ›</string>
+</resources>

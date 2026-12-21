@@ -42,6 +42,8 @@ object Wire {
     /** null until read from the store */
     val items = MutableStateFlow<List<Item>?>(null)
     val quotes = MutableStateFlow<List<Quote>>(emptyList())
+    /** The depot's buys and sales: the stock's page and the depot write here and to the store, so both show the same. */
+    val lots = MutableStateFlow<List<Lot>>(emptyList())
     val market = MutableStateFlow<List<Quote>>(emptyList())
     val points = MutableStateFlow<Map<String, List<Double>>>(emptyMap())
     val ext = MutableStateFlow<Map<String, Ext>>(emptyMap())
@@ -64,6 +66,7 @@ object Wire {
         val s = Store(ctx)
         items.value = s.items
         quotes.value = s.quotes
+        lots.value = s.lots
         market.value = s.market
         points.value = s.points
         ext.value = s.ext
@@ -114,7 +117,7 @@ object Wire {
         // one price request for your stocks (and the market rows), the small day lines every 5 minutes with the stock news
         // the 5 most named on Reddit get prices too, like the MSW Daily App shows them with their move
         val buzz = store.mentions.take(5).map { it.symbol }
-        val symbols = (favorites.map { it.symbol } + MARKET + buzz).distinct()
+        val symbols = (favorites.map { it.symbol } + MARKET + buzz + Portfolio.fxSymbols(store.quotes.map { it.currency } + store.lots.map { it.currency }, store.home)).distinct()
         val withMarket = stocks || foreground
         val slow = slowSources(store, favorites, now, stocksNow)
         val prices = async { runCatching { (if (withMarket) symbols else favorites.map { it.symbol }).chunked(20).flatMap { c -> News.parseSpark(get(News.sparkUrl(c))) } } }
@@ -123,7 +126,8 @@ object Wire {
         val all = prices.await()
         val fav = favorites.mapTo(HashSet()) { it.symbol }
         val priced = if (favorites.isEmpty()) null else all.map { q -> q.filter { it.symbol in fav } }
-        val marketGot = if (withMarket) all.getOrNull()?.filter { it.symbol in MARKET || it.symbol in buzz } else null
+        // exchange rates for the depot ride along with the market rows and are kept with them
+        val marketGot = if (withMarket) all.getOrNull()?.filter { it.symbol in MARKET || it.symbol in buzz || it.symbol.endsWith("=X") } else null
         val linesJson = lines?.await()?.getOrNull()
         val linesGot = linesJson?.fold(emptyMap<String, List<Double>>()) { m, j -> m + Market.parsePoints(j) }
         val extGot = linesJson?.fold(emptyMap<String, Ext>()) { m, j -> m + Market.parseExt(j) }

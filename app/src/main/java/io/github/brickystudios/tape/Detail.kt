@@ -57,18 +57,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.DateFormat
 import java.util.Date
 
 /**
- * One stock (or market row) in full: price, chart with a finger readout, the day's figures,
- * what the latest event means, and every headline about it.
+ * One stock (or market row) in full: price, chart with a finger readout, your position, the day's figures, leverage,
+ * what the latest event means, and every headline about it. [openTrade]: open with the buy sheet showing.
  */
 @Composable
 fun Detail(
     symbol: String, name: String, quote: Quote?, ext: Ext?, earning: Earning?, mention: Mention?, follow: Favorite?, plain: Boolean,
     news: List<Item>, levels: Levels?, now: Long, threshold: Int, onFollow: (Favorite, Boolean?) -> Unit,
-    voices: List<Item> = emptyList(), onBack: () -> Unit,
+    voices: List<Item> = emptyList(), openTrade: Boolean = false, onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
     val ctx = LocalContext.current
@@ -96,6 +97,19 @@ fun Detail(
     val status = regionStatus(ctx, quote?.let { Market.region(symbol, it.zone) }, now).orEmpty()
     val after = ext?.takeIf { quote != null && it.time > quote.time }
     val row = MARKET_NAMES[symbol]
+    val me = follow ?: Favorite(symbol, title.ifEmpty { symbol }, c?.exchange.orEmpty())
+
+    // the depot: this stock's lots, its position in the home currency, and the sheet for a buy (true) or a sale (false)
+    val store = remember { Store(ctx) }
+    val home = remember { store.home }
+    val allLots by Wire.lots.collectAsStateWithLifecycle()
+    val market by Wire.market.collectAsStateWithLifecycle()
+    val rates = remember(market, quote) { market.associateBy { it.symbol } + listOfNotNull(quote).associateBy { it.symbol } }
+    val lots = allLots.filter { it.symbol == symbol }
+    val position = Portfolio.position(symbol, lots, rates, home)
+    val held = position?.shares ?: 0.0
+    var trade by remember(symbol) { mutableStateOf(if (openTrade) true else null) }
+    fun keep(v: List<Lot>) { store.lots = v; Wire.lots.value = v }
 
     Glassed(Modifier.fillMaxSize(), chrome = {
         Row(Modifier.padding(start = 12.dp, top = 8.dp).glass().padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -138,11 +152,13 @@ fun Detail(
                 }
                 Spacer(Modifier.height(16.dp))
                 if (!plain) {
-                    val me = follow ?: Favorite(symbol, title.ifEmpty { symbol }, c?.exchange.orEmpty())
+                    // shares in the depot keep the stock owned (see Store.follow): letting go of it means entering the sale
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FollowButton(R.string.follow_watch, R.string.follow_watching, watched, Modifier.weight(1f)) { onFollow(me, if (watched) null else false) }
-                        FollowButton(R.string.follow_own, R.string.follow_owned, follow?.own == true, Modifier.weight(1f)) { onFollow(me, follow?.own != true) }
+                        FollowButton(R.string.follow_watch, R.string.follow_watching, watched, Modifier.weight(1f)) { if (held > 0) trade = false else onFollow(me, if (watched) null else false) }
+                        FollowButton(R.string.follow_own, R.string.follow_owned, follow?.own == true, Modifier.weight(1f)) { if (held > 0) trade = false else onFollow(me, follow?.own != true) }
                     }
+                    Spacer(Modifier.height(16.dp))
+                    PositionBlock(position, lots, home, onTrade = { trade = it }) { l -> keep(allLots - l) }
                     Spacer(Modifier.height(16.dp))
                 }
             }
@@ -193,6 +209,7 @@ fun Detail(
                 Row { Figure(R.string.day_range, day, Modifier.weight(1f)); Figure(R.string.previous_close, prev, Modifier.weight(1f)) }
                 Row { Figure(R.string.year_range, year, Modifier.weight(1f)); Figure(R.string.volume, volume, Modifier.weight(1f)) }
             }
+            if (!plain) item { LeverBlock(quote?.change) }
             if (!plain) item { ChanceBlock(lv, quote?.price, ::fmt) }
             if (earning != null || mention != null) item {
                 Column(Modifier.padding(top = 16.dp)) {
@@ -238,6 +255,14 @@ fun Detail(
             if (watched) item { Text(stringResource(R.string.alarm_at, threshold), style = MetaStyle.copy(color = Text3), modifier = Modifier.padding(top = 24.dp)) }
         }
     }
+    val buy = trade
+    if (!plain && buy != null) TradeSheet(symbol, buy, quote?.price, currency, home, rates, held, onSave = { l ->
+        val v = allLots + l
+        keep(v)
+        // the sale of the last share makes it a watched stock again; its lots stay for what the sales booked
+        onFollow(me, Portfolio.shares(symbol, v) > 0)
+        trade = null
+    }) { trade = null }
 }
 
 /** "Watch" / "I own this": quiet until on, then amber like a selection; a tick in the hand confirms. */
